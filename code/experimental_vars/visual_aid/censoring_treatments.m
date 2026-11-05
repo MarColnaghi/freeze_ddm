@@ -50,14 +50,14 @@
 % histogram adds up to less than 1 there. The densities are mass / bin_w, in 1/s.
 % The last section prints the same checks as above for the bin masses.
 
-rng(4)
-n      = 1000;      % freezes
+rng(69)
+n      = 10000;      % freezes
 mu     = 2;        % s, mean of the true duration (exponential)
 t_cap  = 5;        % s, where the freezes are cut in A and B
 mu_c   = 6;        % s, mean of the random cut time in C
 n_rep  = 500;      % samples of the error table
 t_grid = linspace(0, 10, 1001);
-bin_w  = 0.25;      % s, bin width of the histograms
+bin_w  = 0.2;      % s, bin width of the histograms
 edges  = 0:bin_w:10;
 
 scenario_name = {'A. one freeze cut at 5 s', 'B. all freezes past 5 s cut at 5 s', 'C. random cut times'};
@@ -194,6 +194,8 @@ for s = 1:3
     if s == 1
         ylabel(ax_dif, 'estimate - full sample');
     end
+    %    ax_top(s).YScale = 'log';
+
 end
 
 % Same scale in the three top panels, with room under them for the cut freezes

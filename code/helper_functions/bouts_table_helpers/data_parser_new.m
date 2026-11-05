@@ -3,6 +3,8 @@ function [temp] = data_parser_new(bouts, varargin)
 
 %% Select immobility bouts and Rescale the Variables for Model Fitting
 
+thresholds = define_thresholds;
+
 opt = inputParser;
 addParameter(opt, 'type', 'immobility');
 addParameter(opt, 'period', '');
@@ -63,7 +65,7 @@ if opt.Results.exclude_flies
     bsl = bouts(bouts.type == 1 & bouts.period == 0, :);
     [G, fly_ids] = findgroups(bsl.fly);
     total_bsl_freeze = splitapply(@sum, bsl.durations, G);  % in frames
-    thr = 150 * 60;  % 150 seconds in frames
+    thr = thresholds.max_bsl_freeze;  % 150 seconds in frames
     bad_flies = fly_ids(total_bsl_freeze > thr);
     temp = temp(~ismember(temp.fly, bad_flies), :);
     fprintf('Excluded %d flies due to high baseline freezing\n', numel(bad_flies));
@@ -105,8 +107,8 @@ temp.tsl = temp.time_since_last/400;
 temp.intercept = ones(height(temp), 1);
 
 % Set Thresholds on Freeze Durations, Social Motion and Speed of the Fly
-motion_max = 1.2; % outliers
-speed_max = 2; % outliers
+motion_max = thresholds.sm_outlier; % outliers
+speed_max = thresholds.fs_outlier; % outliers
 
 % Threshold the Dataset
 

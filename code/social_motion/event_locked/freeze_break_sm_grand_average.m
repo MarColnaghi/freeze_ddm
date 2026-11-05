@@ -17,11 +17,19 @@ thresholds = define_thresholds('min_dur', 30);
 bouts = importdata(fullfile(paths_out.dataset, 'bouts.mat'));
 bouts = bouts_formatting(bouts, thresholds);
 
-contact_threshold = 70;
+contact_threshold = 80;
 bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', false, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
 
-% 'all' is the single grand average. Measured covariates can be added, 'sm_1s'
+% 'all' is the single grand average. Measured covariates czian be added, 'sm_1s'
 % for the social motion in the first second of the freeze and 'fs' for the focal speed before it
 params = {'moving_flies'};
 
-fh = freeze_break_sm_by_param('bouts', bouts_proc, 'params', params, 'export', true, 'paths', paths_out, 'split_sloom', false);
+% 'break' is the freezes that ended by themselves. 'contact' and 'horizon' are the
+% censored ones, aligned to the moment they were cut: by a contact, or by the end of
+% the loom cycle (censored_loom)
+events = {'break', 'contact', 'horizon'};
+
+for event = events
+    fh = freeze_break_sm_by_param('bouts', bouts_proc, 'params', params, 'event', event{1}, 'export', true, 'paths', paths_out, 'split_sloom', false);
+end
+

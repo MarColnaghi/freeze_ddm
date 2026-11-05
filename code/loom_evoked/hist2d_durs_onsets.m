@@ -182,7 +182,7 @@ n_rows = numel(row_mask); % rows of tiles in the layout
 % Axis limits are needed up front, so that only the bins that land
 % inside them get handed to the renderer
 if zoom_flag
-    xl = [-1 81];
+    xl = [-1 631];
     yl = [-10 61];
 else
     xl = [-10 900];
@@ -252,10 +252,10 @@ for r = 1:n_rows
         % Set Axis Limits
         xlim(xl);
         ylim(yl);
-        zlim([-0.2, 80.2]);
+        zlim([-0.2, 40.2]);
 
         % Set Colormap
-        colorcet('L08');
+        colorcet('L07');
         clim([0 80])
 
         % Apply Generic Changes
@@ -283,14 +283,14 @@ for r = 1:n_rows
 
                 end
                 % Set Colormap
-                colorcet('L08');
+                colormap(flipud(colorcet('L07')));
                 clim([0 80])
 
             case 'tile'
                 bin_size = 2;
                 view(90, 90)
                 % Set Colormap
-                colorcet('L02');
+                colorcet('L07');
                 clim([0 max_count(r)])
 
         end

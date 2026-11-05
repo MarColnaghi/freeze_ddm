@@ -71,8 +71,10 @@ function bouts_proc = build_freeze_survival(bouts_proc, varargin)
 % that needs no assumption use Peterson's: P(t_obs <= t, event) <= F(t) <=
 % P(t_obs <= t) within each stratum.
 
+thresholds = define_thresholds;
+
 opt = inputParser;
-addParameter(opt, 'contact_threshold', 70);
+addParameter(opt, 'contact_threshold', thresholds.contact_threshold);
 addParameter(opt, 'trunc_point', 30);
 addParameter(opt, 'landmark', []);
 addParameter(opt, 'windows', {});

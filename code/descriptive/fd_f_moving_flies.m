@@ -109,7 +109,7 @@ for k = 1:n
                 trapz(x, f), xmax, S(k), trapz(x, f) + S(k));
     end
 end
-exporter(fh, paths, 'fd_f_moving_flies.pdf')
+% exporter(fh, paths, 'fd_f_moving_flies.pdf')
 %%
 fh = figure('color', 'w', 'Position', [100, 100, 500, 500]);
 

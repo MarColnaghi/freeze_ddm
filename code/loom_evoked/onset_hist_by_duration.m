@@ -17,7 +17,7 @@
 % how long the freeze really was (duration_raw), not by the time it was observed
 % for before a contact. Together they cover every bout loom_evoked_bouts keeps,
 % which is at least thresholds.min_dur frames
-duration_ranges = [0 11; 12 29; 30 59; 60 119; 120 179; 180 239; 240 Inf];
+duration_ranges = [0 11; 12 29; 30 149; 150 479; 480 Inf];
 
 frozen_start = [];
 

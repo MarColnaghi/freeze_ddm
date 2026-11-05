@@ -5,11 +5,13 @@ function fh = freeze_break_sm_by_param(varargin)
 % fd_distr_withparam_new does for the freeze duration.
 %
 %   fh = freeze_break_sm_by_param('bouts', bouts_proc, 'params', {'all', 'ls', 'moving_flies'})
+%   fh = freeze_break_sm_by_param('bouts', bouts_proc, 'event', 'contact')
 %
 % bouts is the table of loom_evoked_freezes, whose contact censoring
-% (impose_contact_threshold) is already applied. Only the freezes that ended by
-% themselves (not is_censored) have a break to align to, so those are the ones
-% averaged. Levels are those of fd_distr_withparam_new: the quantile edges are taken on
+% (impose_contact_threshold) is already applied. By default only the freezes that
+% ended by themselves (not is_censored) have a break to align to, so those are the
+% ones averaged. 'event' picks the censored freezes instead and aligns them to the
+% moment they were cut. Levels are those of fd_distr_withparam_new: the quantile edges are taken on
 % the whole table, censored freezes included, so Q1-Q4 are the same freezes as in
 % the duration figures.
 %
@@ -17,6 +19,16 @@ function fh = freeze_break_sm_by_param(varargin)
 % kept, which keeps the matrix at the width of the longest kept freeze.
 %
 % Options
+%   event              'break'  what t = 0 is, and which freezes are averaged
+%                               'break'    freezes that ended by themselves, at the break
+%                               'contact'  freezes cut by a contact (censored_contacts),
+%                                          at the first frame the nearest fly is closer
+%                                          than contact_threshold
+%                               'horizon'  freezes still going at the end of the loom
+%                                          cycle (censored_loom), at the cap. Freezes
+%                                          cut by the end of the recording are in none
+%                               The signal is the same as for the break, only the
+%                               freezes and the moment change
 %   params             {'all'}  columns of bouts to split by, one figure each. 'all'
 %                               is a single curve with no split
 %   sloom_to_plot      'all'    'all', 'slow', 'fast' or the ls value, one tile per
@@ -31,6 +43,8 @@ function fh = freeze_break_sm_by_param(varargin)
 %   xlims_s            [-6 1.5] seconds around the break
 %   min_n              20       a lag is drawn when at least this many flies (freezes
 %                               for error 'freeze') contribute to it
+%   ylims              []       [0 .6], or from 0 up to the data for 'contact', whose
+%                               signal runs far above the other two
 %   norm_factor        10       social motion is divided by it, as in the other figures
 %   mask_post_contact  true     the signal after the break is dropped from the first
 %                               frame the nearest fly is closer than
@@ -42,6 +56,7 @@ function fh = freeze_break_sm_by_param(varargin)
 
 opt = inputParser;
 addParameter(opt, 'bouts', []);
+addParameter(opt, 'event', 'break', @(x) ismember(x, {'break', 'contact', 'horizon'}));
 addParameter(opt, 'params', {'all'});
 addParameter(opt, 'export', false);
 addParameter(opt, 'paths', 'social_motion/event_locked');
@@ -50,13 +65,15 @@ addParameter(opt, 'split_sloom', true);
 addParameter(opt, 'error', 'fly', @(x) ismember(x, {'fly', 'freeze'}));
 addParameter(opt, 'delay_after', 90);
 addParameter(opt, 'xlims_s', [-6 1.5]);
-addParameter(opt, 'min_n', 20);
+addParameter(opt, 'min_n', 0);
+addParameter(opt, 'ylims', []);
 addParameter(opt, 'norm_factor', 10);
-addParameter(opt, 'mask_post_contact', true);
+addParameter(opt, 'mask_post_contact', false);
 addParameter(opt, 'contact_threshold', []);
 parse(opt, varargin{:});
 
 all_bouts         = opt.Results.bouts;
+event             = opt.Results.event;
 params            = opt.Results.params;
 export            = opt.Results.export;
 paths             = opt.Results.paths;
@@ -66,6 +83,7 @@ by_fly           = strcmp(opt.Results.error, 'fly');
 delay_after       = opt.Results.delay_after;
 xlims_s           = opt.Results.xlims_s;
 min_n             = opt.Results.min_n;
+ylims             = opt.Results.ylims;
 norm_factor       = opt.Results.norm_factor;
 mask_post_contact = opt.Results.mask_post_contact;
 contact_threshold = opt.Results.contact_threshold;
@@ -83,10 +101,21 @@ if isempty(contact_threshold)
     end
 end
 
-%% ===================== Break-aligned signal =====================
-% Right-aligned: each row is a freeze, the last columns sit at its break plus
-% delay_after, NaNs pad the front of the shorter ones
-freezes = all_bouts(~all_bouts.is_censored, :);
+%% ===================== Event-aligned signal =====================
+% Right-aligned: each row is a freeze, the last columns sit at its end (the break,
+% the contact or the cap) plus delay_after, NaNs pad the front of the shorter ones
+switch event
+    case 'break',   keep = ~all_bouts.is_censored;
+    case 'contact', keep = logical(all_bouts.censored_contacts);
+    case 'horizon', keep = logical(all_bouts.censored_loom);
+end
+freezes = all_bouts(keep, :);
+event_label = struct('break', 'Break', 'contact', 'Contact', 'horizon', 'Horizon').(event);
+
+% A contact is the event itself, so the signal after it is left alone
+if strcmp(event, 'contact')
+    mask_post_contact = false;
+end
 
 sm = extract_sm_from_bouts(freezes, 'type', 'onlyfreeze', 'output_type', 'mat', ...
     'align', 'offset', 'delay_after', delay_after, 'norm_factor', norm_factor, ...
@@ -102,7 +131,7 @@ if mask_post_contact
         'align', 'offset', 'delay_after', delay_after, 'cache', 'mindist_cache');
     contact_after = (dist < contact_threshold) & (t_frames >= 0);
     sm(cumsum(contact_after, 2) > 0) = NaN;
-    fprintf('%d of %d freezes touched within %.1f s of the break, their signal is dropped from then on\n', ...
+    fprintf('%d of %d freezes touched within %.1f s of the end, their signal is dropped from then on\n', ...
         sum(any(contact_after, 2)), height(freezes), delay_after / camera_fps);
 end
 
@@ -183,7 +212,7 @@ for idx_param = params
         ticks = ceil(xlims_s(1)) : 2 : floor(xlims_s(2));
 
         tick_labels = arrayfun(@num2str, ticks, 'UniformOutput', false);
-        tick_labels(ticks == 0) = {'Break'};
+        tick_labels(ticks == 0) = {event_label};
         xticklabels(ax, tick_labels)
 
         drawn = isgraphics(h);
@@ -204,13 +233,21 @@ for idx_param = params
         linkaxes(axes_drawn, 'y')
     end
     xlabel(ax, 'Time (s)')
-    ylim([0 .6])
+    if ~isempty(ylims)
+        ylim(ylims)
+    elseif strcmp(event, 'contact')
+        ylim([0 1.5])
+    else
+        ylim([0 1.5])
+    end
     apply_generic(ax, 'font_size', 24, 'tick_length', 0.02, 'line_width', 2.5, ...
         'xlims', xlims_s, 'xticks', ticks);
 
     if export
-        exporter(fh, paths, sprintf('freeze_break_sm_%s.pdf', param))
-        exporter(fh, paths, sprintf('freeze_break_sm_%s.png', param))
+        suffix = '';
+        if ~strcmp(event, 'break'), suffix = ['_' event]; end
+        exporter(fh, paths, sprintf('freeze_break_sm_%s%s.pdf', param, suffix))
+        exporter(fh, paths, sprintf('freeze_break_sm_%s%s.png', param, suffix))
     end
 end
 end

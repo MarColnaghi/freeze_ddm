@@ -11,7 +11,7 @@ id_code = 'imm3_mob3_pc4';
 paths_out = path_generator('folder', 'experimental_vars/freeze_durations', 'bouts_id', id_code, 'imfirst', false);
 
 col = cmapper();
-thresholds = define_thresholds('min_dur', 0);
+thresholds = define_thresholds('min_dur', 3);
 
 bouts = importdata(fullfile(paths_out.dataset, 'bouts.mat'));
 bouts = bouts_formatting(bouts, thresholds);
@@ -28,7 +28,7 @@ bouts = bouts_formatting(bouts, thresholds);
 % frames is not in the analysis. fd_distr_withparam_new and fd_summary_by_control
 % take is_censored as the censoring of the curves
 
-contact_threshold = 12;
+contact_threshold = 80;
 bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', false, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
 
 n_freezes = height(bouts_proc);
@@ -47,16 +47,16 @@ bouts_proc.late_onset = double(bouts_proc.onsets_loomaligned > split_latency_row
 % bouts_proc = bouts_proc(bouts_proc.sm < 1.5,:);
 % bouts_proc = bouts_proc(bouts_proc.sm_1s < 1.5,:);
 %bouts_proc = bouts_proc(bouts_proc.jump_start == 0, :);
-type = 'cumulative';
+type = 'kde';
 
 % Control variables: loom speed, number of moving flies and loom number. Measured
 % covariates can be added, 'sm_1s' for the social motion in the first second of the
 % freeze and 'fs' for the focal speed before it
 
-params = {'ls', 'late_onset'};
+params = {'ls'};
 
 fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', true, 'paths', paths_out, 'scale', 'log', 'control_var', true);
-fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', false, 'paths', paths_out, 'scale', 'linear', 'control_var', true);
+fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', true, 'paths', paths_out, 'scale', 'linear', 'control_var', true);
 
 fh = fd_distr_withparam_by_moving_flies('bouts', bouts_proc,'type', type, 'params', params, 'export', true, 'paths', paths_out);
 

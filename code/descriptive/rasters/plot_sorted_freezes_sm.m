@@ -95,6 +95,7 @@ freeze_SM_mat = nan(max_len, n_freezes);
 len_clamped = min(sorted_len, max_len);
 for b = 1:n_freezes
     freeze_SM_mat(1:len_clamped(b), b) = bouts_sorted.sm(b);
+    
 end
 
 fh = figure('color', 'w', 'Position', [100 200 1100 400]);

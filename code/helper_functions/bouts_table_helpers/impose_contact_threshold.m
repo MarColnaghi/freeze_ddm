@@ -1,7 +1,9 @@
 function [bouts_proc, contact_mask, is_below_threshold] = impose_contact_threshold(bouts_proc, varargin)
 
+thresholds = define_thresholds;
+
 opt = inputParser;
-addParameter(opt, 'threshold', 70);
+addParameter(opt, 'threshold', thresholds.contact_threshold);
 addParameter(opt, 'type', 'onlyfreeze');
 parse(opt, varargin{:});
 
@@ -9,7 +11,7 @@ threshold = opt.Results.threshold;
 type = opt.Results.type;
 
 inizio = 1;
-fine = 631;
+fine = thresholds.obs_cap;
 
 switch type
     case 'onlyfreeze'
@@ -69,7 +71,7 @@ bouts_proc.Properties.UserData = ud;
 % cap). sm_1s and sm_2s are the mean social motion in the first 1 s and 2 s after
 % the onset, whatever happens to the freeze: they are deliberately not cut at the
 % end of the freeze or at a contact.
-window_dur = 630;
+window_dur = thresholds.sm_window;
 sm_freeze_ili =extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat','norm_factor', 10, 'cache', 'motion_cache', 'window', [0 window_dur]);
 sm_freeze_full = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat','norm_factor', 10, 'cache', 'motion_cache');
 

@@ -42,6 +42,3 @@ order = 'grouped';
 fh = plot_sorted_freezes_sm('moving_flies', [0 2 4], 'loom_speed', ls, 'paths', paths, 'censoring', 10.5, 'truncation', 0.5, 'order', order, 'n_per_group', 200);
 exporter(fh, paths, sprintf('ordered_bouts_ls%d_%s.svg', ls, order))
 
-
-%%
-% Would be nice to add a BW version of the dual axes!

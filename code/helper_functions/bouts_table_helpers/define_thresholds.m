@@ -26,6 +26,16 @@ thresholds.le_window_sl = le_window.le_window_sl;
 thresholds.le_window_fl = le_window.le_window_fl;
 thresholds.min_dur = opt.Results.min_dur;
 
+% Contact censoring, impose_contact_threshold and build_freeze_survival
+thresholds.contact_threshold = 70; % px, a nearest fly closer than this cuts the freeze
+thresholds.obs_cap = 631; % frames of a freeze that are looked at, a longer one is censored by the loom cycle
+thresholds.sm_window = 630; % frames after the onset, last offset of the window sm_1s and sm_2s are taken from
+
+% Exclusions, data_parser_new
+thresholds.max_bsl_freeze = 150 * 60; % frames, 150 s. Flies that freeze for longer at baseline are dropped
+thresholds.sm_outlier = 1.2; % bouts with a rescaled avg_sm above this are dropped
+thresholds.fs_outlier = 2; % bouts with a rescaled avg_fs_1s above this are dropped
+
 thresholds.time_window = [120 540];
 thresholds.sp_window = [45 75; 100 130; 150 180; 210 240; 300 330; 390 420; -80 -50] - 30;
 thresholds.freeze_dur = 1;
