@@ -32,9 +32,15 @@ is_below_threshold = distance_freeze_cropped < threshold;
 contact_mask = any(is_below_threshold, 2);
 [~, first_idx] = max(is_below_threshold, [], 2);
 
-admin_censor_mask = bouts_proc.durations > fine;
+% A freeze of `fine` frames or more has its break past the last frame looked at
+admin_censor_mask = bouts_proc.durations >= fine;
 ending_points     = min(bouts_proc.durations, fine);
-ending_points(contact_mask) = first_idx(contact_mask);
+
+% A contact at offset c (first_idx = c + 1) shows the fly was still frozen there, so it
+% had not broken by c frames, and that is all that is claimed. The frame of the contact
+% is not part of what was observed. A contact on the first frame leaves nothing: it
+% stays at 1, so that no bout has a length of 0, and any min_dur drops it
+ending_points(contact_mask) = max(first_idx(contact_mask) - 1, 1);
 
 % A bout that runs into the end of the recording (censored_end, set in
 % load_flies_new) has no known end, so it is censored too. It is in neither

@@ -42,8 +42,8 @@ function bouts_proc = build_freeze_survival(bouts_proc, varargin)
 %
 % Columns added
 %   t_obs      observed time in frames from onset: the true duration, or the
-%              contact frame, or the window edge (631) for a bout that
-%              outlasts the loom cycle
+%              frames before the contact, or the window edge (630) for a bout
+%              that outlasts the loom cycle
 %   t_obs_s    t_obs / 60
 %   event      true if the freeze ended on its own while observed cleanly,
 %              false if right-censored by contact or by the loom cycle
@@ -120,7 +120,7 @@ bouts_proc = bouts_proc(bouts_proc.t_obs > landmark, :);
 
 %% Social motion over each window, restricted to cleanly observed frames
 % Frame at offset k after onset is clean if k <= t_obs - 1 - guard: the last
-% frame of the bout, or the contact frame itself for a contact-censored bout
+% frame of the bout, or the frame before the contact for a contact-censored bout
 last_clean = bouts_proc.t_obs - 1 - guard;
 for w = 1:size(windows, 1)
     name = windows{w, 1};

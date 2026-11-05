@@ -28,8 +28,8 @@ thresholds.min_dur = opt.Results.min_dur;
 
 % Contact censoring, impose_contact_threshold and build_freeze_survival
 thresholds.contact_threshold = 70; % px, a nearest fly closer than this cuts the freeze
-thresholds.obs_cap = 631; % frames of a freeze that are looked at, a longer one is censored by the loom cycle
-thresholds.sm_window = 630; % frames after the onset, last offset of the window sm_1s and sm_2s are taken from
+thresholds.obs_cap = 630; % frames of a freeze that are looked at, one that reaches this is censored by the loom cycle
+thresholds.sm_window = thresholds.obs_cap - 1; % frames after the onset, last offset of the window sm_1s and sm_2s are taken from
 
 % Exclusions, data_parser_new
 thresholds.max_bsl_freeze = 150 * 60; % frames, 150 s. Flies that freeze for longer at baseline are dropped

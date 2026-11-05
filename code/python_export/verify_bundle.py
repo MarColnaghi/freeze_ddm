@@ -120,7 +120,7 @@ for dataset, info in manifest["inputs"].items():
         span = mindist[f_ - 1, o_ - 1:end - 1][:cap]
         below = span < thresholds["contact_threshold"]
         contact[row] = below.any()
-        ending[row] = np.argmax(below) + 1 if contact[row] else min(d_, cap)
+        ending[row] = max(np.argmax(below), 1) if contact[row] else min(d_, cap)
     check("censored_contacts", np.array_equal(contact, freezes["censored_contacts"].to_numpy()),
           f"{contact.sum()} contacts")
     check("ending_time", np.array_equal(ending, freezes["ending_time"].to_numpy()))
