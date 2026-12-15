@@ -171,8 +171,9 @@ for idx_param = params
 
                 ax_bottom(end+1) = gca; %#ok<AGROW>
             end
+
         end
-        xlabel(tl,'Freeze Duration (s)','FontSize',26);
+       % xlabel(tl,'Freeze Duration (s)','FontSize',26);
 
     end
 
@@ -203,10 +204,10 @@ for idx_param = params
         if strcmp(type, 'cumulative')
             if strcmp(scale, 'log')
                 xline(ax, [0.2, 0.5, 1], 'k-', {'0.2s', '0.5s', '1s'}, ...
-                    'LabelHorizontalAlignment', 'right', ...
+                   'LabelHorizontalAlignment', 'right', ...
                     'LabelVerticalAlignment', 'top', 'FontSize', 16, 'LineWidth',2);
             else
-                xline(ax, [0.2, 0.5, 1], 'k-', 'LineWidth',2);
+              %  xline(ax, [0.2, 0.5, 1], 'k-', 'LineWidth',2);
             end
         end
     end
@@ -317,7 +318,7 @@ switch type
             c = censored(qmask==q);
             if isempty(d), continue, end
             [f,x] = ecdf(d, 'Censoring', c);
-            stairs(x, f,'LineWidth', 4 ,'Color',cmap(1+q,:) )
+            stairs(x, f,'LineWidth', 4 ,'Color',cmap(1+q,:), 'LineStyle', '-' )
         end
         ylim([0 1])
         pad_ylim(gca,0.025)

@@ -4,7 +4,9 @@
 % loom-evoked window under test (set in loom_evoked_data). The bouts plotted are
 % the ones picked by loom_evoked_bouts.
 
-[bouts, thresholds] = loom_evoked_data;
+dataset = 'LC11';   % 'CS' or 'LC11', picks the table and the figure folder
+
+[bouts, thresholds] = loom_evoked_data('dataset', dataset);
 
 % Frames of onset latency pooled into one curve, 1 is a curve per latency
 bin_size = 3;

@@ -1,18 +1,67 @@
 function M = resolve_experiment(raw_dir, experiment, params)
-% Rebuilds one experiment of dataset_resolved from its five raw files. Raw
-% fly1 is the focal fly, raw fly2-fly5 are surrounding flies 1-4. Columns
-% come out in the order of out_cols in generate_dataset_resolved.
+% Rebuilds one experiment of dataset_resolved from its raw files. Columns come
+% out in the order of out_cols in generate_dataset_resolved.
+%
+% By default (CS, LC11) there are five raw files: raw fly1 is the focal fly,
+% raw fly2-fly5 are surrounding flies 1-4, and M is one matrix.
+%
+% Two optional fields of params cover recordings where every fly is wild-type
+% and any of them can be the focal one (005--mirjam_mf-multflies):
+%   n_flies  number of raw files, 1-5 (default 5)
+%   focal    raw index of the focal fly, or a vector of them (default 1)
+% The surrounding slots 1-4 take the other flies in raw order, and the slots
+% left over when n_flies < 5 are NaN. Their sums use omitnan, so with one fly
+% sum_motion is 0 and dist_min is NaN. With a vector of focal flies M is a cell
+% array, one matrix per focal fly, and each raw file is read only once.
+%
+% A third optional field covers raw files that do not follow the
+% <experiment>.fly<N>_scored_frames.csv naming (007--dgrp_single):
+%   files    cell array of raw file names in raw_dir, in raw order. Sets n_flies
 
-raw = cell(1, 5);
-for idx_fly = 1:5
-    raw{idx_fly} = read_raw(fullfile(raw_dir, sprintf('%s.fly%d_scored_frames.csv', experiment, idx_fly)));
+if isfield(params, 'files')
+    params.n_flies = numel(params.files);
+end
+if ~isfield(params, 'n_flies')
+    params.n_flies = 5;
+end
+if ~isfield(params, 'focal')
+    params.focal = 1;
 end
 
-focal = raw{1};
+raw = cell(1, params.n_flies);
+for idx_fly = 1:params.n_flies
+    if isfield(params, 'files')
+        raw_name = params.files{idx_fly};
+    else
+        raw_name = sprintf('%s.fly%d_scored_frames.csv', experiment, idx_fly);
+    end
+    raw{idx_fly} = read_raw(fullfile(raw_dir, raw_name));
+end
+
+assert(all(cellfun(@(fly) numel(fly.velocity), raw) == numel(raw{1}.velocity)), 'resolve_experiment:frameCount', ...
+    'The raw files of %s do not have the same number of frames.', experiment);
+
+M = cell(1, numel(params.focal));
+for idx_focal = 1:numel(params.focal)
+    M{idx_focal} = resolve_focal(raw, params.focal(idx_focal), params, experiment);
+end
+
+if isscalar(params.focal)
+    M = M{1};
+end
+
+end
+
+
+function M = resolve_focal(raw, idx_focal, params, experiment)
+% One focal fly of a recording, the others are its surrounding flies
+
+focal = raw{idx_focal};
+others = raw(setdiff(1:numel(raw), idx_focal));
 n_frames = numel(focal.velocity);
 
-assert(all(cellfun(@(fly) numel(fly.velocity), raw) == n_frames), 'resolve_experiment:frameCount', ...
-    'The raw files of %s do not have the same number of frames.', experiment);
+assert(numel(others) <= 4, 'resolve_experiment:tooManyFlies', ...
+    '%s has %d surrounding flies, the schema has room for 4.', experiment, numel(others));
 
 %% Surrounding flies
 
@@ -20,8 +69,8 @@ speed_sur = nan(n_frames, 4);
 angle_sur = nan(n_frames, 4);
 sur_block = nan(n_frames, 12);
 
-for idx_sur = 1:4
-    sur = raw{idx_sur + 1};
+for idx_sur = 1:numel(others)
+    sur = others{idx_sur};
     dist_mm = hypot(sur.fly_x_mm - focal.fly_x_mm, sur.fly_y_mm - focal.fly_y_mm);
 
     % 'includenan' keeps the NaN velocity of frame 0, plain min would turn it into the cap
@@ -119,5 +168,11 @@ end
 
 % The first column is the row index, 'Unnamed: 0' in the CS files and unnamed in the LC11 ones
 fly.row_index = data{1}(:, 1);
+
+% The DGRP files name the position columns fly_x_norm_mm / fly_y_norm_mm
+if ~isfield(fly, 'fly_x_mm') && isfield(fly, 'fly_x_norm_mm')
+    fly.fly_x_mm = fly.fly_x_norm_mm;
+    fly.fly_y_mm = fly.fly_y_norm_mm;
+end
 
 end

@@ -34,6 +34,7 @@ n = 631;                      % frames = width of the [0 630] social-motion wind
 %  nothing. Set use_real_drift = true to drive the accumulator with a REAL
 %  per-frame social-motion bout instead, loaded with the same pipeline as the
 %  validation section at the bottom of this file.
+
 use_real_drift = false;
 sm = ones(n, 1);
 

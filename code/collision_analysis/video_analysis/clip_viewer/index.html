@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loom-evoked freezes · clips</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e2dd;
+    --accent: #2f5d8a; --sel: #e8eef5;
+    --break: #66C2A5; --contact: #FC8D62; --cap: #8DA0CB; --end: #B3B3B3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         color: var(--ink); background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 8px 14px; background: var(--panel);
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 14px; margin: 0; font-weight: 600; }
+  header label { color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  input[type=number] { width: 52px; }
+  input, select, button, textarea { font: inherit; }
+  button { border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
+  button:hover { border-color: #bbb; }
+  button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #left { width: clamp(330px, 36vw, 470px); flex-shrink: 0; display: flex; flex-direction: column;
+          border-right: 1px solid var(--line); background: var(--panel); }
+  #filters { padding: 10px 12px; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center;
+             border-bottom: 1px solid var(--line); }
+  #filters .k { color: var(--muted); }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer; user-select: none; }
+  .chip.off { opacity: .35; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  #count { padding: 5px 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  #list { flex: 1; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 500; color: var(--muted);
+       padding: 4px 8px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+  td { padding: 3px 8px; border-bottom: 1px solid #f0f0ec; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tr.row { cursor: pointer; }
+  tr.row:hover { background: #fafaf8; }
+  tr.row.sel { background: var(--sel); }
+  td.lab { color: var(--accent); max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+  #right { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 14px; overflow: auto; gap: 8px; }
+  .w { width: min(900px, 100%); flex-shrink: 0; }
+  #stage { width: min(680px, 100%); }    /* then sized to the window height by fitStage */
+  #stage { position: relative; display: flex; gap: 8px; align-items: flex-start; }
+  #view, #pcview { display: block; flex: none; border-radius: 4px; background: #e4e4e0; }
+  #pcwrap { flex: none; }
+  #pcwrap .cap { color: var(--muted); font-size: 11px; margin-top: 4px; line-height: 1.3; }
+  #vid { display: none; }
+  #busy { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+          background: rgba(246,246,244,.8); color: var(--muted); font-size: 14px; text-align: center; padding: 20px; }
+  #plots { display: block; cursor: crosshair; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+  #controls, #meta, #labels { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #clock { font-variant-numeric: tabular-nums; margin-left: auto; color: var(--muted); }
+  #meta { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; gap: 4px 16px; }
+  #meta b { font-weight: 600; }
+  #meta span { color: var(--muted); }
+  #note { flex: 1; min-width: 200px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; }
+  @media (max-width: 1000px) { #left td:nth-child(3), #left th:nth-child(3) { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Loom-evoked freezes · CS</h1>
+  <label>view
+    <select id="mode">
+      <option value="follow">follow the fly</option>
+      <option value="freeze">fixed on the freeze</option>
+      <option value="whole">whole frame</option>
+    </select>
+  </label>
+  <label>crop <input id="crop" type="number" step="5" min="5" max="80" value="20"> mm</label>
+  <label><input id="circle" type="checkbox" checked> contact circle</label>
+  <label><input id="marker" type="checkbox" checked> fly centre</label>
+  <label><input id="pcwin" type="checkbox"> pixel-change window</label>
+  <label>speed
+    <select id="speed"><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select>×
+  </label>
+  <label><input id="loop" type="checkbox" checked> loop</label>
+  <label><input id="auto" type="checkbox" checked> autoplay</label>
+</header>
+<main>
+  <section id="left">
+    <div id="filters">
+      <span class="k">outcome</span><div class="chips" id="f-outcome"></div>
+      <span class="k">arena</span><div class="chips" id="f-loom"></div>
+      <span class="k">label</span>
+      <select id="f-label"><option value="">all</option><option value="__none">unlabelled</option><option value="__any">labelled</option></select>
+      <span class="k">fly</span><input id="f-fly" placeholder="e.g. 12 or 10-50" style="width:140px">
+      <span class="k">dist at end</span>
+      <span><input id="f-dmin" type="number" style="width:60px" placeholder="min"> – <input id="f-dmax" type="number" style="width:60px" placeholder="max"> mm</span>
+    </div>
+    <div id="count"></div>
+    <div id="list"><table><thead><tr>
+      <th data-k="fly">fly</th><th data-k="nloom">loom</th><th data-k="loom">arena</th><th data-k="outcome">outcome</th>
+      <th data-k="frames_observed">dur (s)</th><th data-k="dist_mm">dist (mm)</th><th data-k="label">label</th>
+    </tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+  <section id="right">
+    <div id="stage" class="w"><canvas id="view"></canvas><div id="pcwrap"><canvas id="pcview"></canvas><div class="cap">pixel-change window: 72×72 px patch
+      around the mean of the last 6 centroids, pixels counted inside the yellow polygon. + = fly centre now.</div></div><video id="vid" muted playsinline></video><div id="busy"></div></div>
+    <canvas id="plots" class="w"></canvas>
+    <div id="controls" class="w">
+      <button id="b-prev" title="previous clip (↑ / k)">↑ prev</button>
+      <button id="b-play" title="play / pause (space)">play</button>
+      <button id="b-back" title="one frame back (←)">◀ frame</button>
+      <button id="b-fwd" title="one frame forward (→)">frame ▶</button>
+      <button id="b-loom" title="loom onset (l)">loom</button>
+      <button id="b-on" title="freeze onset (o)">onset</button>
+      <button id="b-ev" title="end of the freeze (e)">end</button>
+      <button id="b-next" title="next clip (↓ / j)">next ↓</button>
+      <span id="clock">–</span>
+    </div>
+    <div id="meta" class="w">select a clip</div>
+    <div id="labels" class="w"></div>
+  </section>
+</main>
+<script>
+const LABELS = ['contact', 'no contact', 'other fly moves', 'tracking error', 'unclear'];
+const OUTCOMES = ['break', 'contact', 'cap', 'end'];
+const COL = { break: '#66C2A5', contact: '#FC8D62', cap: '#8DA0CB', end: '#B3B3B3' };
+const LOOM_COL = 'rgba(29,29,27,.16)', FREEZE_COL = 'rgba(47,93,138,.12)';
+let FPS = 60, clips = [], notes = {}, view = [], cur = -1;
+let T = null, C = null;               // trace of the clip shown, the clip itself
+let frame = 0, fixedCentre = null, plotBg = null;
+let sortKey = 'fly', sortDir = 1;
+const loaded = new Map();             // clip id -> Promise<{url, trace}>
+const $ = id => document.getElementById(id);
+const vid = $('vid'), cv = $('view'), ctx = cv.getContext('2d'), pv = $('plots'), pctx = pv.getContext('2d');
+const pcv = $('pcview'), pcx = pcv.getContext('2d');
+const PC_COL = '#E5B800', PC_HALF = 36;
+// Mirjam's pixel-change polygon: pixels of the 72x72 patch (POLYGON in pixel_change.py)
+const PC_POLY = [[14, 56], [10, 50], [7, 36], [8, 29], [10, 23], [24, 9], [37, 7], [49, 9], [61, 19], [65, 30],
+                 [66, 43], [61, 54], [50, 64], [33, 66], [17, 59]];
+const filt = { outcome: new Set(OUTCOMES), loom: new Set() };
+const SETTINGS = ['mode', 'crop', 'speed', 'circle', 'marker', 'pcwin', 'loop', 'auto'];
+const store = JSON.parse(localStorage.getItem('clipviewer2') || '{}');
+for (const k of SETTINGS) if (k in store) $(k)[$(k).type === 'checkbox' ? 'checked' : 'value'] = store[k];
+
+function save() {
+  const s = { last: clips[view[cur]]?.id };
+  for (const k of SETTINGS) s[k] = $(k).type === 'checkbox' ? $(k).checked : $(k).value;
+  localStorage.setItem('clipviewer2', JSON.stringify(s));
+}
+
+async function init() {
+  const r = await (await fetch('/api/clips')).json();
+  FPS = r.fps; clips = r.clips; notes = r.notes;
+  clips.forEach(c => c.dist_mm = c.dist_min == null ? null : c.dist_min * 3 / 50);
+  const looms = [...new Set(clips.map(c => c.loom))].sort();
+  looms.forEach(l => filt.loom.add(l));
+  chips('f-outcome', OUTCOMES, filt.outcome, o => `<span class="dot" style="background:${COL[o]}"></span>${o}`);
+  chips('f-loom', looms, filt.loom, l => l);
+  LABELS.forEach((l, i) => {
+    const b = document.createElement('button'); b.textContent = `${i + 1} ${l}`; b.dataset.label = l;
+    b.onclick = () => setLabel(l); $('labels').appendChild(b);
+    const o = document.createElement('option'); o.value = l; o.textContent = l; $('f-label').appendChild(o);
+  });
+  const note = document.createElement('input'); note.id = 'note'; note.placeholder = 'note (enter to save)';
+  note.onkeydown = e => { if (e.key === 'Enter') { setNote(note.value); note.blur(); } e.stopPropagation(); };
+  note.onchange = () => setNote(note.value);
+  $('labels').appendChild(note);
+  for (const id of ['f-label', 'f-fly', 'f-dmin', 'f-dmax']) $(id).oninput = render;
+  document.querySelectorAll('th').forEach(th => th.onclick = () => {
+    sortDir = sortKey === th.dataset.k ? -sortDir : 1; sortKey = th.dataset.k; render();
+  });
+  render();
+  const last = view.findIndex(i => clips[i].id === store.last);
+  select(last >= 0 ? last : 0);
+}
+
+function chips(id, values, set, html) {
+  values.forEach(v => {
+    const c = document.createElement('span'); c.className = 'chip'; c.innerHTML = html(v);
+    c.onclick = () => { set.has(v) ? set.delete(v) : set.add(v); c.classList.toggle('off', !set.has(v)); render(); };
+    $(id).appendChild(c);
+  });
+}
+
+function flyMatch(q, fly) {
+  q = q.trim(); if (!q) return true;
+  return q.split(/[\s,]+/).some(p => {
+    const m = p.match(/^(\d+)-(\d+)$/);
+    return m ? fly >= +m[1] && fly <= +m[2] : +p === fly;
+  });
+}
+
+function render() {
+  const lab = $('f-label').value, q = $('f-fly').value;
+  const dmin = parseFloat($('f-dmin').value), dmax = parseFloat($('f-dmax').value);
+  const keep = clips[view[cur]]?.id;
+  view = clips.map((c, i) => i).filter(i => {
+    const c = clips[i], l = notes[c.id]?.label || '';
+    if (!filt.outcome.has(c.outcome) || !filt.loom.has(c.loom)) return false;
+    if (lab === '__none' && l) return false;
+    if (lab === '__any' && !l) return false;
+    if (lab && !lab.startsWith('__') && l !== lab) return false;
+    if (!isNaN(dmin) && !(c.dist_mm >= dmin)) return false;
+    if (!isNaN(dmax) && !(c.dist_mm <= dmax)) return false;
+    return flyMatch(q, c.fly);
+  });
+  const val = c => sortKey === 'label' ? (notes[c.id]?.label || '') : c[sortKey];
+  view.sort((a, b) => {
+    const x = val(clips[a]), y = val(clips[b]);
+    return (x < y ? -1 : x > y ? 1 : clips[a].id - clips[b].id) * sortDir;
+  });
+  cur = view.findIndex(i => clips[i].id === keep);
+  const nl = view.filter(i => notes[clips[i].id]?.label).length;
+  $('count').textContent = `${view.length} of ${clips.length} freezes · ${nl} labelled`;
+  $('rows').innerHTML = view.map((i, k) => {
+    const c = clips[i], n = notes[c.id];
+    return `<tr class="row${k === cur ? ' sel' : ''}" data-k="${k}"><td>${c.fly}</td><td>${c.nloom}</td><td>${c.loom}</td>` +
+      `<td><span class="dot" style="background:${COL[c.outcome]}"></span>${c.outcome}</td>` +
+      `<td>${(c.frames_observed / FPS).toFixed(2)}</td><td>${c.dist_mm == null ? '' : c.dist_mm.toFixed(1)}</td>` +
+      `<td class="lab" title="${esc(n?.note || '')}">${esc(n?.label || '')}${n?.note ? ' ✎' : ''}</td></tr>`;
+  }).join('');
+  document.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => select(+tr.dataset.k));
+}
+const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+async function getText(url) { const r = await fetch(url); if (!r.ok) throw new Error(await r.text()); return r; }
+function load(c) {
+  if (!loaded.has(c.id)) {
+    const p = Promise.all([
+      getText(`/api/trace/${c.id}`).then(r => r.json()),
+      getText(`/clip/${c.id}.mp4`).then(r => r.blob()),
+    ]).then(([trace, blob]) => ({ trace, url: URL.createObjectURL(blob) }));
+    p.catch(() => loaded.delete(c.id));
+    loaded.set(c.id, p);
+    if (loaded.size > 25) {                      // drop the oldest
+      const [k, old] = loaded.entries().next().value; loaded.delete(k);
+      old.then(o => URL.revokeObjectURL(o.url)).catch(() => {});
+    }
+  }
+  return loaded.get(c.id);
+}
+
+async function select(k) {
+  if (k < 0 || k >= view.length) return;
+  cur = k;
+  document.querySelectorAll('tr.row').forEach(tr => tr.classList.toggle('sel', +tr.dataset.k === k));
+  document.querySelector('tr.row.sel')?.scrollIntoView({ block: 'nearest' });
+  const c = clips[view[k]];
+  save(); showMeta(c, null);
+  $('busy').style.display = 'flex'; $('busy').textContent = 'cutting the clip on the lab computer…';
+  vid.pause();
+  try {
+    const o = await load(c);
+    if (clips[view[cur]] !== c) return;          // moved on meanwhile
+    T = o.trace; C = c; frame = 0;
+    T.xs = hold(T.x); T.ys = hold(T.y);
+    T.dist_px = T.dist_mm.map(v => v == null ? null : v / T.mm_per_px);   // = dist_min units
+    fixedCentre = [T.xs[clampF(T.freeze_on)], T.ys[clampF(T.freeze_on)]];
+    showMeta(c, T);
+    vid.src = o.url; vid.playbackRate = +$('speed').value; vid.loop = $('loop').checked;
+    await new Promise(res => vid.addEventListener('loadeddata', res, { once: true }));
+    $('busy').style.display = 'none';
+    buildPlotBg();
+    if ($('auto').checked) vid.play(); else seekFrame(0);
+    draw();
+  } catch (e) {
+    $('busy').textContent = 'could not load this clip: ' + e.message;
+  }
+  if (view[k + 1] != null) load(clips[view[k + 1]]).catch(() => {});
+}
+
+// positions with tracking gaps filled by the last (or next) valid one
+function hold(a) {
+  const out = a.slice(); let last = a.find(v => v != null) ?? null;
+  for (let i = 0; i < out.length; i++) { if (out[i] == null) out[i] = last; else last = out[i]; }
+  return out;
+}
+const clampF = f => Math.max(0, Math.min((T?.n ?? 1) - 1, f));
+const secs = f => ((f - T.loom_on) / FPS);
+const fmt = (s, d = 2) => (s >= 0 ? '+' : '') + s.toFixed(d);
+
+function showMeta(c, t) {
+  const n = notes[c.id];
+  $('meta').innerHTML =
+    `<b>fly ${c.fly}</b><span>loom ${c.nloom} · ${c.loom}</span>` +
+    `<span><span class="dot" style="background:${COL[c.outcome]}"></span><b>${c.outcome}</b></span>` +
+    (t ? `<span>freeze onset ${fmt(secs(t.freeze_on))} s after the loom</span>` : '') +
+    `<span>freeze ${(c.frames_observed / FPS).toFixed(2)} s observed` +
+    (c.frames_full !== c.frames_observed ? ` (${(c.frames_full / FPS).toFixed(2)} s uncut)` : '') + `</span>` +
+    `<span>nearest fly at the end ${c.dist_mm == null ? '–' : c.dist_mm.toFixed(1) + ' mm'}</span>` +
+    `<span>rows ${c.onset_row}–${c.end_row}</span>` +
+    `<span style="flex-basis:100%;font-size:11px">${esc(c.video_id)}</span>`;
+  document.querySelectorAll('#labels button').forEach(b => b.classList.toggle('on', n?.label === b.dataset.label));
+  $('note').value = n?.note || '';
+}
+
+// --- drawing the frame ---
+function viewRect() {
+  const VW = vid.videoWidth, VH = vid.videoHeight, mode = $('mode').value;
+  if (mode === 'whole' || !T) return [0, 0, VW, VH];
+  const w = +$('crop').value / T.mm_per_px;
+  const [cx, cy] = mode === 'follow' ? smoothPos(frame) : fixedCentre;
+  if (cx == null) return [0, 0, VW, VH];
+  return [cx - w / 2, cy - w / 2, w, w];
+}
+function smoothPos(f) {                      // mean over +-3 frames, so the view does not shake
+  let sx = 0, sy = 0, n = 0;
+  for (let i = Math.max(0, f - 3); i <= Math.min(T.n - 1, f + 3); i++) {
+    if (T.xs[i] != null) { sx += T.xs[i]; sy += T.ys[i]; n++; }
+  }
+  return n ? [sx / n, sy / n] : [null, null];
+}
+
+// the video as large as fits with the plots and the controls under it
+function fitStage(aspect) {
+  const r = $('right'), cs = getComputedStyle(r);
+  const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), gap = parseFloat(cs.rowGap) || 8;
+  const availH = r.clientHeight - pad - pv.offsetHeight - $('controls').offsetHeight - 2 * gap;
+  const availW = r.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const side = 0.45;                          // the patch panel is 0.45 x the video width
+  const w = Math.floor(Math.max(200, Math.min((availW - 8) / (1 + side), 900, availH / aspect)));
+  const p = Math.floor(w * side);
+  const set = (el, v) => { if (el.style.width !== v + 'px') el.style.width = v + 'px'; };
+  set(cv, w); set(pcv, p); set($('pcwrap'), p); set($('stage'), w + 8 + p);
+}
+
+// part of the video [vx, vy, vw, vh] (pixels) into a W x H canvas, white outside the frame
+function blit(c, vx, vy, vw, vh, W, H) {
+  const s = W / vw;
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  const ix = Math.max(0, vx), iy = Math.max(0, vy);
+  const iw = Math.min(vid.videoWidth, vx + vw) - ix, ih = Math.min(vid.videoHeight, vy + vh) - iy;
+  if (iw > 0 && ih > 0) c.drawImage(vid, ix, iy, iw, ih, (ix - vx) * s, (iy - vy) * s, iw * s, ih * s);
+  return s;
+}
+// polygon of the window centred on c (video pixels; pixel p spans [p, p+1))
+const polyPts = (c, toX, toY) => PC_POLY.map(([u, v]) => [toX(c[0] + u - PC_HALF + 0.5), toY(c[1] + v - PC_HALF + 0.5)]);
+function strokePoly(g, pts, lw) {
+  g.strokeStyle = PC_COL; g.lineWidth = lw; g.beginPath();
+  pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
+}
+
+function drawPatch() {
+  const dpr = devicePixelRatio, S = Math.round(pcv.clientWidth * dpr);
+  if (pcv.width !== S || pcv.height !== S) { pcv.width = S; pcv.height = S; }
+  const c = T.pc_centre[frame];
+  if (!c) { pcx.fillStyle = '#e4e4e0'; pcx.fillRect(0, 0, S, S); return; }
+  const ox = c[0] - PC_HALF, oy = c[1] - PC_HALF;
+  pcx.imageSmoothingEnabled = false;           // show the video pixels
+  const k = blit(pcx, ox, oy, 2 * PC_HALF, 2 * PC_HALF, S, S);
+  strokePoly(pcx, polyPts(c, x => (x - ox) * k, y => (y - oy) * k), 2 * dpr);
+  const fx = T.xs[frame], fy = T.ys[frame];
+  if (fx != null && $('marker').checked) {
+    const px = (fx - ox) * k, py = (fy - oy) * k, m = 5 * dpr;
+    pcx.strokeStyle = '#fff'; pcx.lineWidth = 1.5 * dpr;
+    pcx.beginPath(); pcx.moveTo(px - m, py); pcx.lineTo(px + m, py); pcx.moveTo(px, py - m); pcx.lineTo(px, py + m); pcx.stroke();
+  }
+  if (frame >= T.event) {
+    pcx.strokeStyle = COL[C.outcome]; pcx.lineWidth = 6 * dpr; pcx.strokeRect(3 * dpr, 3 * dpr, S - 6 * dpr, S - 6 * dpr);
+  }
+}
+
+function draw() {
+  if (!T || !vid.videoWidth) return;
+  const [vx, vy, vw, vh] = viewRect();
+  fitStage(vh / vw);
+  const W = cv.clientWidth * devicePixelRatio, H = Math.round(W * vh / vw);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  ctx.imageSmoothingEnabled = true;
+  const s = blit(ctx, vx, vy, vw, vh, W, H);
+  const pcc = T.pc_centre[frame];
+  if (pcc && $('pcwin').checked) strokePoly(ctx, polyPts(pcc, x => (x - vx) * s, y => (y - vy) * s), 2 * devicePixelRatio);
+  const fx = T.xs[frame], fy = T.ys[frame];
+  if (fx != null) {
+    const px = (fx - vx) * s, py = (fy - vy) * s;
+    if ($('circle').checked) {
+      ctx.setLineDash([8 * devicePixelRatio, 6 * devicePixelRatio]);
+      ctx.strokeStyle = COL.contact; ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.beginPath(); ctx.arc(px, py, T.contact_px * s, 0, 2 * Math.PI); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if ($('marker').checked) {
+      const m = 6 * devicePixelRatio;
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5 * devicePixelRatio;
+      ctx.beginPath(); ctx.moveTo(px - m, py); ctx.lineTo(px + m, py); ctx.moveTo(px, py - m); ctx.lineTo(px, py + m); ctx.stroke();
+    }
+  }
+  const dpr = devicePixelRatio;
+  // state badge
+  let badge = null;
+  if (frame >= T.loom_on && frame < T.loom_off) badge = ['LOOM', '#1d1d1b'];
+  else if (frame >= T.freeze_on && frame < T.event) badge = ['frozen', '#2f5d8a'];
+  if (badge) {
+    ctx.font = `600 ${13 * dpr}px -apple-system, sans-serif`;
+    const tw = ctx.measureText(badge[0]).width;
+    ctx.fillStyle = badge[1]; ctx.fillRect(10 * dpr, 10 * dpr, tw + 14 * dpr, 22 * dpr);
+    ctx.fillStyle = '#fff'; ctx.fillText(badge[0], 17 * dpr, 26 * dpr);
+  }
+  // time from the loom
+  ctx.font = `${12 * dpr}px -apple-system, sans-serif`; ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(W - 92 * dpr, 10 * dpr, 82 * dpr, 20 * dpr);
+  ctx.fillStyle = '#1d1d1b'; ctx.fillText(`${fmt(secs(frame))} s`, W - 16 * dpr, 24 * dpr); ctx.textAlign = 'left';
+  // 1 mm scale bar
+  const bar = s / T.mm_per_px;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * dpr;
+  ctx.beginPath(); ctx.moveTo(W - 14 * dpr - bar, H - 14 * dpr); ctx.lineTo(W - 14 * dpr, H - 14 * dpr); ctx.stroke();
+  // border from the end of the freeze on
+  if (frame >= T.event) {
+    ctx.strokeStyle = COL[C.outcome]; ctx.lineWidth = 8 * dpr; ctx.strokeRect(4 * dpr, 4 * dpr, W - 8 * dpr, H - 8 * dpr);
+  }
+  drawPatch();
+  drawPlots();
+  $('clock').textContent = `${fmt(secs(frame), 3)} s from the loom · ${fmt((frame - T.event) / FPS, 3)} s from the end`;
+  $('b-play').textContent = vid.paused ? 'play' : 'pause';
+}
+
+// --- plots: event bar, pixel change, nearest-fly distance ---
+const PL = { l: 46, r: 10, t: 6, bar: 14, gap: 10, h1: 90, h2: 70, b: 22 };
+function plotGeom() {
+  const W = pv.clientWidth, H = PL.t + PL.bar + PL.gap + PL.h1 + PL.gap + PL.h2 + PL.b;
+  return { W, H, x: f => PL.l + (W - PL.l - PL.r) * f / (T.n - 1),
+    yBar: PL.t, y1: PL.t + PL.bar + PL.gap, y2: PL.t + PL.bar + PL.gap + PL.h1 + PL.gap };
+}
+function buildPlotBg() {
+  const g = plotGeom(), dpr = devicePixelRatio;
+  pv.style.height = g.H + 'px'; pv.width = g.W * dpr; pv.height = g.H * dpr;
+  const oc = document.createElement('canvas'); oc.width = pv.width; oc.height = pv.height;
+  const c = oc.getContext('2d'); c.scale(dpr, dpr);
+  c.font = '11px -apple-system, sans-serif';
+  const pcMax = 500, dMax = 40 / T.mm_per_px;  // fixed y limits (40 mm = 667 px), larger values clipped
+  const panels = [
+    { y: g.y1, h: PL.h1, data: T.pc, max: pcMax, label: 'pixel change', col: '#1d1d1b' },
+    { y: g.y2, h: PL.h2, data: T.dist_px, max: dMax, label: 'nearest fly (px)', col: '#2f5d8a', thr: T.contact_px },
+  ];
+  // spans: loom and freeze, through every row
+  const span = (a, b, col) => { c.fillStyle = col; c.fillRect(g.x(a), g.yBar, Math.max(1, g.x(b) - g.x(a)), g.y2 + PL.h2 - g.yBar); };
+  span(T.loom_on, T.loom_off, LOOM_COL);
+  span(clampF(T.freeze_on), clampF(T.event), FREEZE_COL);
+  // event bar
+  c.fillStyle = '#1d1d1b'; c.fillRect(g.x(T.loom_on), g.yBar + 2, Math.max(2, g.x(T.loom_off) - g.x(T.loom_on)), PL.bar - 4);
+  c.fillStyle = '#2f5d8a'; c.fillRect(g.x(clampF(T.freeze_on)), g.yBar + 4, g.x(clampF(T.event)) - g.x(clampF(T.freeze_on)), PL.bar - 8);
+  c.fillStyle = '#6b6b66'; c.textAlign = 'right'; c.fillText('events', PL.l - 6, g.yBar + PL.bar - 3);
+  for (const p of panels) {
+    c.strokeStyle = '#e2e2dd'; c.lineWidth = 1; c.strokeRect(PL.l, p.y, g.W - PL.l - PL.r, p.h);
+    if (p.thr != null) {
+      const yt = p.y + p.h * (1 - p.thr / p.max);
+      c.setLineDash([5, 4]); c.strokeStyle = COL.contact; c.beginPath(); c.moveTo(PL.l, yt); c.lineTo(g.W - PL.r, yt); c.stroke(); c.setLineDash([]);
+    }
+    c.strokeStyle = p.col; c.lineWidth = 1.2; c.beginPath();
+    let pen = false;
+    p.data.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      const X = g.x(i), Y = p.y + p.h * (1 - Math.min(v, p.max) / p.max);
+      pen ? c.lineTo(X, Y) : c.moveTo(X, Y); pen = true;
+    });
+    c.stroke();
+    c.fillStyle = '#6b6b66'; c.textAlign = 'right';
+    c.fillText(Math.round(p.max), PL.l - 6, p.y + 9); c.fillText('0', PL.l - 6, p.y + p.h);
+    c.save(); c.translate(11, p.y + p.h / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText(p.label, 0, 0); c.restore();
+  }
+  // markers: freeze onset, end
+  const vline = (f, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(g.x(f), g.yBar); c.lineTo(g.x(f), g.y2 + PL.h2); c.stroke(); };
+  vline(clampF(T.freeze_on), '#2f5d8a', 1.5);
+  vline(clampF(T.event), COL[C.outcome], 2.5);
+  // time axis, s from the loom
+  c.fillStyle = '#6b6b66'; c.textAlign = 'center';
+  for (let s = Math.ceil(secs(0)); s <= secs(T.n - 1); s++) {
+    const X = g.x(T.loom_on + s * FPS);
+    c.fillText(s, X, g.y2 + PL.h2 + 14);
+    c.strokeStyle = '#e2e2dd'; c.beginPath(); c.moveTo(X, g.y2 + PL.h2); c.lineTo(X, g.y2 + PL.h2 + 3); c.stroke();
+  }
+  c.textAlign = 'right'; c.fillText('s from loom onset', g.W - PL.r, g.y2 + PL.h2 + 14);
+  plotBg = oc;
+}
+function drawPlots() {
+  if (!plotBg) return;
+  const g = plotGeom(), dpr = devicePixelRatio;
+  pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, pv.width, pv.height); pctx.drawImage(plotBg, 0, 0);
+  pctx.scale(dpr, dpr);
+  const X = g.x(frame);
+  pctx.strokeStyle = '#d62728'; pctx.lineWidth = 1.5;
+  pctx.beginPath(); pctx.moveTo(X, g.yBar); pctx.lineTo(X, g.y2 + PL.h2); pctx.stroke();
+  pctx.fillStyle = '#d62728'; pctx.font = '11px -apple-system, sans-serif'; pctx.textAlign = 'left';
+  const pc = T.pc[frame], d = T.dist_px[frame];
+  pctx.fillText(pc == null ? '–' : Math.round(pc), Math.min(X + 4, g.W - 30), g.y1 + 11);
+  pctx.fillText(d == null ? '–' : Math.round(d), Math.min(X + 4, g.W - 30), g.y2 + 11);
+}
+pv.onclick = e => {
+  if (!T) return;
+  const r = pv.getBoundingClientRect(), g = plotGeom();
+  seekFrame(Math.round((e.clientX - r.left - PL.l) / (g.W - PL.l - PL.r) * (T.n - 1)));
+};
+window.addEventListener('resize', () => { if (T) { buildPlotBg(); draw(); } });
+
+// --- playback, frame-exact: frame k is shown from k/fps ---
+function seekFrame(f) { if (!T) return; vid.pause(); frame = clampF(f); vid.currentTime = (frame + 0.5) / FPS; draw(); }
+if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+  const cb = (now, m) => { frame = clampF(Math.round(m.mediaTime * FPS)); draw(); vid.requestVideoFrameCallback(cb); };
+  vid.requestVideoFrameCallback(cb);
+  vid.addEventListener('loadeddata', () => vid.requestVideoFrameCallback(cb));
+} else {
+  (function loop() { if (T && !vid.paused) { frame = clampF(Math.floor(vid.currentTime * FPS + 1e-3)); draw(); } requestAnimationFrame(loop); })();
+}
+vid.addEventListener('seeked', draw);
+vid.addEventListener('play', draw); vid.addEventListener('pause', draw);
+const toggle = () => vid.paused ? vid.play() : vid.pause();
+$('b-play').onclick = toggle;
+$('b-back').onclick = () => seekFrame(frame - 1);
+$('b-fwd').onclick = () => seekFrame(frame + 1);
+$('b-loom').onclick = () => seekFrame(T.loom_on);
+$('b-on').onclick = () => seekFrame(T.freeze_on);
+$('b-ev').onclick = () => seekFrame(T.event);
+$('b-prev').onclick = () => select(cur - 1);
+$('b-next').onclick = () => select(cur + 1);
+cv.onclick = toggle;
+$('speed').onchange = () => { vid.playbackRate = +$('speed').value; save(); };
+$('loop').onchange = () => { vid.loop = $('loop').checked; save(); };
+for (const id of ['mode', 'crop', 'circle', 'marker', 'pcwin', 'auto']) $(id).onchange = () => { save(); draw(); };
+
+async function post(c, label, note) {
+  if (label || note) notes[c.id] = { label, note }; else delete notes[c.id];
+  render();                                      // keeps the current clip selected
+  const now = clips[view[cur]]; if (now) showMeta(now, now === C ? T : null);
+  const r = await fetch('/api/note', { method: 'POST', body: JSON.stringify({ id: c.id, label, note }) });
+  if (!r.ok) alert('label not saved: ' + await r.text());
+}
+function setLabel(l) {
+  const c = clips[view[cur]]; if (!c) return;
+  const old = notes[c.id] || {};
+  post(c, old.label === l ? '' : l, old.note || '');
+}
+function setNote(t) {
+  const c = clips[view[cur]]; if (!c) return;
+  post(c, notes[c.id]?.label || '', t.trim());
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey) return;
+  const step = e.shiftKey ? 10 : 1, k = e.key;
+  if (k === ' ') toggle();
+  else if (k === 'ArrowLeft') seekFrame(frame - step);
+  else if (k === 'ArrowRight') seekFrame(frame + step);
+  else if (k === 'ArrowUp' || k === 'k') select(cur - 1);
+  else if (k === 'ArrowDown' || k === 'j') select(cur + 1);
+  else if (k === 'l' && T) seekFrame(T.loom_on);
+  else if (k === 'o' && T) seekFrame(T.freeze_on);
+  else if (k === 'e' && T) seekFrame(T.event);
+  else if (k === 'r') { vid.currentTime = 0; vid.play(); }
+  else if (k === 'n') $('note').focus();
+  else if (k === 'v') { const m = $('mode'); m.selectedIndex = (m.selectedIndex + 1) % m.options.length; save(); draw(); }
+  else if (k === 'c') { $('circle').checked = !$('circle').checked; save(); draw(); }
+  else if (k === '0') { const c = clips[view[cur]]; if (c && notes[c.id]?.label) setLabel(notes[c.id].label); }
+  else if (/^[1-9]$/.test(k) && LABELS[+k - 1]) setLabel(LABELS[+k - 1]);
+  else return;
+  e.preventDefault();
+});
+init();
+</script>
+</body>
+</html>

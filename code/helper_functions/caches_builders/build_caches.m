@@ -4,13 +4,15 @@ function caches = build_caches(var_name, varargin)
 %   - 'dataset': 'CS' (default) reads 004 dataset_resolved and saves to datasets/CS/caches.
 %     'LC11' reads 006--lc11/dataset_resolved and saves to datasets/LC11/caches, so the two sets of
 %     caches, whose fly numbers overlap, never replace each other. Files without dist_* columns
-%     get the distances rebuilt from the angles (distance_from_angle)
+%     get the distances rebuilt from the angles (distance_from_angle).
+%     'MF' reads 005--mirjam_mf-multflies/dataset_resolved and saves to datasets/MF/caches.
+%     There the empty surrounding slots of groups under 5 are NaN, and dist_min is NaN for lone flies
 %
 % Returns:
 %   caches: containers.Map where key = fly number, value = numeric vector or matrix
 
 opt = inputParser;
-addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11'})));
+addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF'})));
 parse(opt, varargin{:});
 
 switch opt.Results.dataset
@@ -18,6 +20,8 @@ switch opt.Results.dataset
         folder = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_resolved';
     case 'LC11'
         folder = '/Users/marcocolnaghi/experimental_data/006--lc11/dataset_resolved';
+    case 'MF'
+        folder = '/Users/marcocolnaghi/experimental_data/005--mirjam_mf-multflies/dataset_resolved';
 end
 files = dir(fullfile(folder, "*.csv"));
 

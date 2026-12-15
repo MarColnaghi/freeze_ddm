@@ -163,10 +163,10 @@ for idx_param = params
         if strcmp(quantile_mode, 'group') && data_driven
             thr_k = quantile(values(tile_rows{k}), linspace(0, 1, nq + 1));
         end
-        if any(diff(thr_k) <= 0)
-            error('fd_distr_withparam_by_moving_flies:edges', ...
-                'The levels of %s collapse in the panel of %d moving flies (repeated values or too few freezes)', param, tile_levels(k));
-        end
+%         if any(diff(thr_k) <= 0)
+%             error('fd_distr_withparam_by_moving_flies:edges', ...
+%                 'The levels of %s collapse in the panel of %d moving flies (repeated values or too few freezes)', param, tile_levels(k));
+%         end
         thr_tile{k} = thr_k;
         q_all(tile_rows{k}) = discretize(values(tile_rows{k}), thr_k);
     end
@@ -229,6 +229,7 @@ for idx_param = params
     ax_bottom = gobjects(1, n_tiles);
     for k = 1:n_tiles
         ax = nexttile([7 1]); hold on
+        
         plot_duration_distribution( ...
             T.durations_s(tile_rows{k}), q_all(tile_rows{k}), ...
             cmap, nq, type, period, logical(T.is_censored(tile_rows{k})));
@@ -251,6 +252,8 @@ for idx_param = params
     if numel(ax_bottom) > 1
         linkaxes(ax_bottom, 'y')
     end
+
+    
 
     %% ===================== Export =====================
     if export

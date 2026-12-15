@@ -1,15 +1,24 @@
 
 clearvars
 
-% Stage 1 — load loom-evoked freezes + pre-freeze social motion (contact-masked).
-% See load_prefreeze_sm for the options (le_window, min_dur, nloom, ...).
-data = load_prefreeze_sm();
-bouts_proc         = data.bouts_proc;
-sm_freeze_full     = data.sm_freeze_full;   % trials x time
-is_below_threshold = data.is_below_threshold;
-inizio             = data.inizio;
+% Stage 1 — the loom-evoked freezes of loom_evoked_freezes (the same selection as
+% fd_distr_withparam and the event_locked scripts) and the social motion from their
+% onset. Freezes are contact-censored: one touched by another fly is cut there and
+% kept with is_censored = 1, so durations / durations_s are the time OBSERVED and
+% only the freezes with is_censored == 0 ended with a break. See load_prefreeze_sm
+% for the options (le_window, nloom, already_frozen, mask_contact, ...).
+dataset           = 'CS';   % 'CS' or 'LC11'
+min_dur           = 30;     % frames
+contact_threshold = 0;     % px
 
-fine               = data.fine;
+pf = load_prefreeze_sm('dataset', dataset, 'min_dur', min_dur, 'contact_threshold', contact_threshold);
+bouts_proc         = pf.bouts_proc;
+sm_freeze_full     = pf.sm_freeze_full;   % trials x time
+is_below_threshold = pf.is_below_threshold;
+inizio             = pf.inizio;
+fine               = pf.fine;
+
+is_censored = logical(bouts_proc.is_censored);   % no break observed
 
 % sm_freeze_full is trials x timesteps (each row is a trial, each column a
 % timestep in the duration)
@@ -17,7 +26,8 @@ fine               = data.fine;
 % Figure-output paths (per clustering type)
 clustering_type = 'max';
 threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', fullfile('social_motion','clustering', clustering_type), 'bouts_id', id_code, 'imfirst', false);
+paths = path_generator('folder', fullfile('social_motion','clustering', clustering_type), 'bouts_id', id_code, ...
+    'imfirst', false, 'dataset', dataset);
 
 %% 
 % Visualize the Heatmap
@@ -33,7 +43,10 @@ y_axis = 1:size(sm_freeze_full(sort_order, :), 1);
 h = imagesc(x_axis, y_axis, sm_freeze_full(sort_order, :), [0 2]);
 % set(h, 'AlphaData', ~isnan(sm_freeze(sort_order, :)));
 
-scatter(bouts_proc.durations(sort_order), 1:height(bouts_proc), 2, '|', 'k')
+rows_sorted = (1:height(bouts_proc))';
+cens_sorted = is_censored(sort_order);
+scatter(bouts_proc.durations(sort_order(~cens_sorted)), rows_sorted(~cens_sorted), 2, '|', 'k')
+scatter(bouts_proc.durations(sort_order(cens_sorted)), rows_sorted(cens_sorted), 2, '|', 'MarkerEdgeColor', [0.6 0.6 0.6])
 apply_generic(gca, 'xlim', [0 630], 'no_y', true, 'ylim', [-100 size(sm_freeze_full(sort_order, :), 1) + 100], 'xtick', 0:120:600)
 colormap(cbrewer2('Reds',[]));
 
@@ -96,13 +109,16 @@ y_axis = 1:size(sorted_matrix, 1);
 h = imagesc(x_axis, y_axis, sm_freeze_full(sort_order, :), [0 2]);
 % set(h, 'AlphaData', ~isnan(sm_freeze(sort_order, :)));
 
-scatter(bouts_proc.durations(sort_order), 1:height(bouts_proc), 2, '|', 'k')
-apply_generic(gca, 'xlim', [0 630], 'no_y', true, 'ylim', [-100 size(sm_freeze_full, 1) + 100], 'xtick', 0:120:600)
+rows_sorted = (1:height(bouts_proc))';
+cens_sorted = is_censored(sort_order);
+scatter(bouts_proc.durations(sort_order(~cens_sorted)), rows_sorted(~cens_sorted), 2, '|', 'k')
+scatter(bouts_proc.durations(sort_order(cens_sorted)), rows_sorted(cens_sorted), 2, '|', 'MarkerEdgeColor', [0.6 0.6 0.6])
+apply_generic(gca, 'xlim', [0 630], 'no_y', true, 'ylim', [-100 size(sm_freeze_full, 1) + 100], 'xtick', 0:120:600, 'line_width', 2)
 colormap(cbrewer2('Reds',[]));
 
 %cb = colorbar(ax, 'Location', 'southoutside', 'FontSize', 18, 'LineWidth', 2);
 %cb.Label.String = 'Social Motion';
-xticklabels({'Freeze\newlineOnset', '2', '4', '6', '8', '10'});
+xticklabels({'Onset', '2', '4', '6', '8', '10'});
 
 % Set the interpreter to TeX so it recognizes the \newline command
 ax = gca;
@@ -135,7 +151,7 @@ hold on
 for idx_cluster = 1:length(all_unique_clusters)
     plot(inizio:fine, repr(idx_cluster, :), 'LineWidth', 1.5, 'Color', col.pca(idx_cluster, :));
 end
-apply_generic(gca, 'ylim', [0 1.2],'ytick', [0 1.2], 'xlim', [0 630], 'no_x', true, 'font_size', 18);
+apply_generic(gca, 'ylim', [0 1.2],'ytick', [0 1.2], 'xlim', [0 630], 'no_x', true, 'font_size', 18, 'line_width', 2);
 ylabel({'Mean', 'Social Motion'})
 
 linkaxes([ax_distr(:)], 'x')
@@ -143,11 +159,13 @@ xlim([0 630]);
 
 exporter(fh, paths, 'clusters_profiles.pdf')
 exporter(fh, paths, 'clusters_profiles.png')
+exporter(fh, paths, 'clusters_profiles.svg')
 
 axes(ax_distr(2))
 clim([90 91.2])
 exporter(fh, paths, 'clusters_profiles_nocolor.pdf')
 exporter(fh, paths, 'clusters_profiles_nocolor.png')
+exporter(fh, paths, 'clusters_profiles_nocolor.svg')
 
 axes(ax_distr(2))
 clim([0 2])
@@ -177,14 +195,18 @@ for idx_cluster = 1:length(all_unique_clusters)
     t_med = t_vec(i_med);
     text(t_med, m_med, num2str(round(t_med, 2)), 'VerticalAlignment', 'bottom', 'HorizontalAlignment', 'center')
 
-    % Histogram
+    % Histogram of the observed durations. The freezes cut by the end of the
+    % loom cycle go in the last bin (10.75 s), the ones cut by a contact are left
+    % out (their break was not seen). ecdf below takes all of them, censored
     censor_thresh = 10.5;
-    bouts_proc.durations_s(bouts_proc.durations_s > 10.5) = 10.75;
+    durations_hist = bouts_proc.durations_s;
+    durations_hist(bouts_proc.censored_loom) = 10.75;
+    keep_hist = (idx == idx_cluster) & ~bouts_proc.censored_contacts;
 
     edges = [min(bouts_proc.durations_s):bin_size:censor_thresh, 11];
 
     hh = histogram(ax_distr(idx_cluster), ...
-        bouts_proc.durations_s(idx == idx_cluster), ...
+        durations_hist(keep_hist), ...
         edges, ...
         'Normalization', 'pdf', ...
         'FaceColor', col.pca(idx_cluster,:), ...
@@ -262,7 +284,9 @@ hold on
 
 for idx_cluster =  1:length(all_unique_clusters)
 
-    [f, x] = ecdf(bouts_proc.durations_s(idx == idx_cluster));
+    % Kaplan-Meier: contact / loom-cycle / recording-end cuts are right-censored
+    in_cl = idx == idx_cluster;
+    [f, x] = ecdf(bouts_proc.durations_s(in_cl), 'Censoring', is_censored(in_cl));
 
     plot(x, f, 'Color', col.pca(idx_cluster, :), 'LineWidth', 2.5)
 
@@ -472,9 +496,11 @@ edges = min(bouts_proc.durations_s):bin_size:censor_thresh;
 edges(end+1) = 11;
 
 % --- Preprocess durations ONCE ---
+% Loom-cycle cuts in the last bin, contact cuts left out (as above)
 durations = bouts_proc.durations_s;
 durations_capped = durations;
-durations_capped(durations_capped > censor_thresh) = 10.75;
+durations_capped(bouts_proc.censored_loom) = 10.75;
+durations_capped(bouts_proc.censored_contacts) = NaN;
 
 % =========================
 % --- GROUPING LOGIC ------
@@ -653,7 +679,7 @@ apply_generic(ax_distr(2), 'ylim', [0 .02], 'xlim', [-630 630]./2, 'font_size', 
 for i_ls = 1:n_ls
 
     ls_val = unique_ls(i_ls);
-    mask = bouts_proc.ls(sort_order(valid_mask)) == ls_val;
+    mask = bouts_proc.ls(sort_order(valid_mask(sort_order))) == ls_val; % rows of aligned_peak_valid
 
     % --- Histogram ---
     histogram(break_times_peak_valid(mask), ...
@@ -674,6 +700,7 @@ yyaxis right
 for i_ls = 1:n_ls
 
     % --- Mean trace ---
+    mask = bouts_proc.ls(sort_order(valid_mask(sort_order))) == unique_ls(i_ls);
     avg = mean(aligned_peak_valid(mask, :), 1, 'omitnan');
 
     plot(x_axis_peak, avg, ...

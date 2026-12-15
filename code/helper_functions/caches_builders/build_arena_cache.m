@@ -1,4 +1,4 @@
-function arenas = build_arena_cache()
+function arenas = build_arena_cache(varargin)
 % BUILD_ARENA_CACHE - Fits the arena circle of every experiment
 %   The arena sits at a different place in the camera frame from one recording
 %   to the next. Each experiment's arena is the circle (Kasa fit) through the
@@ -16,9 +16,24 @@ function arenas = build_arena_cache()
 %   hull_sd is the spread of the hull vertices around the fitted circle.
 %   fly_hull_sd holds the same spread for each fly's own fit (raw fly1-fly5,
 %   fly1 the focal fly) and fly_used which of them entered the arena fit
+%
+%   'dataset': 'CS' (default) or 'LC11', saved to datasets/<dataset>/caches.
+%   The arena is the same physical size in both, but the LC11 camera has a
+%   higher resolution and may sit elsewhere, so its raw mm are on another scale
+%   (radius ~28 vs ~23). radius gives each recording's own scale
 
-raw_dir = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_using_raw_files';
-resolved_dir = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_resolved';
+opt = inputParser;
+addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11'})));
+parse(opt, varargin{:});
+
+switch opt.Results.dataset
+    case 'CS'
+        raw_dir = '/Users/marcocolnaghi/experimental_data/004--social_ddm/all_files';
+        resolved_dir = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_resolved';
+    case 'LC11'
+        raw_dir = '/Users/marcocolnaghi/experimental_data/006--lc11/all_flies';
+        resolved_dir = '/Users/marcocolnaghi/experimental_data/006--lc11/dataset_resolved';
+end
 
 % dataset_resolved names each experiment <experiment>.fly<N>.csv, with N the
 % fly ID that load_flies_new puts in bouts.fly
@@ -62,7 +77,7 @@ arenas = table(fly, experiment, centre(:, 1), centre(:, 2), radius, hull_sd, fly
     'VariableNames', {'fly', 'experiment', 'centre_x', 'centre_y', 'radius', 'hull_sd', 'fly_hull_sd', 'fly_used'});
 arenas = sortrows(arenas, 'fly');
 
-paths = path_generator();
+paths = path_generator('dataset', opt.Results.dataset);
 save(fullfile(paths.cache_path, 'arena_cache.mat'), 'arenas')
 
 end

@@ -24,7 +24,7 @@ function fh = freeze_break_sm_by_param(varargin)
 %                               'contact'  freezes cut by a contact (censored_contacts),
 %                                          at the first frame the nearest fly is closer
 %                                          than contact_threshold
-%                               'horizon'  freezes still going at the end of the loom
+%                               'nextloom'  freezes still going at the end of the loom
 %                                          cycle (censored_loom), at the cap. Freezes
 %                                          cut by the end of the recording are in none
 %                               The signal is the same as for the break, only the
@@ -43,8 +43,7 @@ function fh = freeze_break_sm_by_param(varargin)
 %   xlims_s            [-6 1.5] seconds around the break
 %   min_n              20       a lag is drawn when at least this many flies (freezes
 %                               for error 'freeze') contribute to it
-%   ylims              []       [0 .6], or from 0 up to the data for 'contact', whose
-%                               signal runs far above the other two
+%   ylims              []       y limits of every tile, [0 1.5] when empty
 %   norm_factor        10       social motion is divided by it, as in the other figures
 %   mask_post_contact  true     the signal after the break is dropped from the first
 %                               frame the nearest fly is closer than
@@ -52,17 +51,20 @@ function fh = freeze_break_sm_by_param(varargin)
 %                               at the freeze, and a contact spikes the signal
 %   contact_threshold  []       taken from the table (impose_contact_threshold
 %                               writes it) and 70 if it is not there
+%   show_all           false    true adds, in every tile, a dashed grey curve pooling
+%                               all the freezes of the tile across the levels (same
+%                               error and min_n). Ignored for params 'all'
 %   export, paths               as in fd_distr_withparam_new
 
 opt = inputParser;
 addParameter(opt, 'bouts', []);
-addParameter(opt, 'event', 'break', @(x) ismember(x, {'break', 'contact', 'horizon'}));
+addParameter(opt, 'event', 'break', @(x) ismember(x, {'break', 'contact', 'nextloom'}));
 addParameter(opt, 'params', {'all'});
 addParameter(opt, 'export', false);
 addParameter(opt, 'paths', 'social_motion/event_locked');
 addParameter(opt, 'sloom_to_plot', 'all');
 addParameter(opt, 'split_sloom', true);
-addParameter(opt, 'error', 'fly', @(x) ismember(x, {'fly', 'freeze'}));
+addParameter(opt, 'error', 'freeze', @(x) ismember(x, {'fly', 'freeze'}));
 addParameter(opt, 'delay_after', 90);
 addParameter(opt, 'xlims_s', [-6 1.5]);
 addParameter(opt, 'min_n', 0);
@@ -70,6 +72,7 @@ addParameter(opt, 'ylims', []);
 addParameter(opt, 'norm_factor', 10);
 addParameter(opt, 'mask_post_contact', false);
 addParameter(opt, 'contact_threshold', []);
+addParameter(opt, 'show_all', false);
 parse(opt, varargin{:});
 
 all_bouts         = opt.Results.bouts;
@@ -79,7 +82,7 @@ export            = opt.Results.export;
 paths             = opt.Results.paths;
 sloom_to_plot     = opt.Results.sloom_to_plot;
 split_sloom       = opt.Results.split_sloom;
-by_fly           = strcmp(opt.Results.error, 'fly');
+by_fly           = strcmp(opt.Results.error, 'freezes');
 delay_after       = opt.Results.delay_after;
 xlims_s           = opt.Results.xlims_s;
 min_n             = opt.Results.min_n;
@@ -87,6 +90,7 @@ ylims             = opt.Results.ylims;
 norm_factor       = opt.Results.norm_factor;
 mask_post_contact = opt.Results.mask_post_contact;
 contact_threshold = opt.Results.contact_threshold;
+show_all          = opt.Results.show_all;
 
 camera_fps = 60;
 
@@ -107,10 +111,11 @@ end
 switch event
     case 'break',   keep = ~all_bouts.is_censored;
     case 'contact', keep = logical(all_bouts.censored_contacts);
-    case 'horizon', keep = logical(all_bouts.censored_loom);
+    case 'nextloom', keep = logical(all_bouts.censored_loom);
+    case 'all', keep = ones(1, height(all_bouts));
 end
 freezes = all_bouts(keep, :);
-event_label = struct('break', 'Break', 'contact', 'Contact', 'horizon', 'Horizon').(event);
+event_label = struct('break', 't_{break}', 'contact', 't_{c}', 'nextloom', 't_{c}').(event);
 
 % A contact is the event itself, so the signal after it is left alone
 if strcmp(event, 'contact')
@@ -183,18 +188,28 @@ for idx_param = params
 
         h = gobjects(1, num_levels);
         entries = cell(1, num_levels);
+
+        % Grand average of the tile: every freeze that falls in one of the levels,
+        % pooled. Its band sits under the level curves, its dashed line over them
+        h_all = gobjects(0);
+        if show_all && ~strcmp(param, 'all')
+            rows = in_panel & ~isnan(level);
+            [avg, sem, n] = event_curve(sm(rows, :), freezes.fly(rows), by_fly);
+            valid = n >= min_n & t_s >= xlims_s(1) & t_s <= xlims_s(2);
+            if any(valid)
+                c = [0.15 0.15 0.15];
+                fill(ax, [t_s(valid), fliplr(t_s(valid))], [avg(valid) + sem(valid), fliplr(avg(valid) - sem(valid))], c, ...
+                    'EdgeColor', 'none', 'FaceAlpha', 0.15, 'HandleVisibility', 'off');
+                h_all = plot(ax, t_s(valid), avg(valid), '-', 'LineWidth', 3, 'Color', c);
+                entry_all = sprintf('pooled (n = %d)', sum(rows));
+            end
+        end
+
         for q = 1:num_levels
             rows = in_panel & level == q;
             if ~any(rows), continue, end
 
-            M = sm(rows, :);
-            if by_fly
-                [~, ~, g] = unique(freezes.fly(rows));
-                M = splitapply(@(x) median(x, 1, 'omitnan'), M, g);
-            end
-            n = sum(~isnan(M), 1);
-            avg = median(M, 1, 'omitnan');
-            sem = std(M, 0, 1, 'omitnan') ./ sqrt(n);
+            [avg, sem, n] = event_curve(sm(rows, :), freezes.fly(rows), by_fly);
 
             % Only the lags that enough flies reach, which cuts the noisy deep past
             valid = n >= min_n & t_s >= xlims_s(1) & t_s <= xlims_s(2);
@@ -203,21 +218,20 @@ for idx_param = params
             c = cmap(1 + q, :);
             fill(ax, [t_s(valid), fliplr(t_s(valid))], [avg(valid) + sem(valid), fliplr(avg(valid) - sem(valid))], c, ...
                 'EdgeColor', 'none', 'FaceAlpha', 0.2, 'HandleVisibility', 'off');
-            h(q) = plot(ax, t_s(valid), avg(valid), 'LineWidth', 3, 'Color', c);
+            h(q) = plot(ax, t_s(valid), avg(valid), 'LineWidth', 3, 'Color', [c 0.9]);
             entries{q} = sprintf('%s (n = %d)', labels{q}, sum(rows));
         end
+        if isgraphics(h_all), uistack(h_all, 'top'); end
 
         xline(ax, 0, '--k', 'LineWidth', 1.5, 'HandleVisibility', 'off');
 
-        ticks = ceil(xlims_s(1)) : 2 : floor(xlims_s(2));
-
-        tick_labels = arrayfun(@num2str, ticks, 'UniformOutput', false);
-        tick_labels(ticks == 0) = {event_label};
-        xticklabels(ax, tick_labels)
-
         drawn = isgraphics(h);
-        if any(drawn)
-            legend(ax, h(drawn), entries(drawn), 'Location', 'northwest', 'Box', 'off', 'FontSize', 14);
+        leg_h = h(drawn); leg_txt = entries(drawn);
+        if isgraphics(h_all)
+            leg_h = [leg_h, h_all]; leg_txt = [leg_txt, {entry_all}];
+        end
+        if ~isempty(leg_h)
+            legend(ax, leg_h, leg_txt, 'Location', 'northwest', 'Box', 'off', 'FontSize', 18);
         end
 
         if n_panels > 1
@@ -229,25 +243,31 @@ for idx_param = params
         end
     end
 
+    % Same limits, ticks and styling on every tile. The labels go on after the tick
+    % positions, so that "Break" (or Contact, Horizon) sits at 0
+    ylims_use = ylims;
+    if isempty(ylims_use), ylims_use = [0 1.5]; end
+    ticks = ceil(xlims_s(1)) : 2 : floor(xlims_s(2));
+    tick_labels = arrayfun(@num2str, ticks, 'UniformOutput', false);
+    tick_labels(ticks == 0) = {event_label};
+    for ax_i = axes_drawn
+        apply_generic(ax_i, 'font_size', 24, 'tick_length', 0.02, 'line_width', 2.5, ...
+            'xlims', xlims_s, 'xticks', ticks, 'ylims', ylims_use);
+        xticklabels(ax_i, tick_labels)
+    end
+    xlabel(tl, 'Time (s)', 'FontSize', 24)
     if n_panels > 1
-        linkaxes(axes_drawn, 'y')
+        linkaxes(axes_drawn, 'xy')
     end
-    xlabel(ax, 'Time (s)')
-    if ~isempty(ylims)
-        ylim(ylims)
-    elseif strcmp(event, 'contact')
-        ylim([0 1.5])
-    else
-        ylim([0 1.5])
-    end
-    apply_generic(ax, 'font_size', 24, 'tick_length', 0.02, 'line_width', 2.5, ...
-        'xlims', xlims_s, 'xticks', ticks);
 
+    xtickangle(0)
     if export
         suffix = '';
         if ~strcmp(event, 'break'), suffix = ['_' event]; end
         exporter(fh, paths, sprintf('freeze_break_sm_%s%s.pdf', param, suffix))
         exporter(fh, paths, sprintf('freeze_break_sm_%s%s.png', param, suffix))
+        exporter(fh, paths, sprintf('freeze_break_sm_%s%s.svg', param, suffix))
+
     end
 end
 end
@@ -258,6 +278,18 @@ end
 %% =====================================================================
 % The levels of a parameter, as in fd_distr_withparam_new, so that the same
 % quantiles and colours come out
+
+% Mean and SEM at every lag. With by_fly the freezes of a fly are collapsed to their
+% median first, and n counts flies; otherwise n counts freezes
+function [avg, sem, n] = event_curve(M, fly, by_fly)
+if by_fly
+    [~, ~, g] = unique(fly);
+    M = splitapply(@(x) median(x, 1, 'omitnan'), M, g);
+end
+n = sum(~isnan(M), 1);
+avg = mean(M, 1, 'omitnan');
+sem = std(M, 0, 1, 'omitnan') ./ sqrt(n);
+end
 
 function [nq, thresholds] = param_settings(param, T)
 switch param

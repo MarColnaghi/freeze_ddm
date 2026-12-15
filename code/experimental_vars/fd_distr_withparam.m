@@ -7,11 +7,13 @@
 % define_thresholds, contact-censored. The curves are conditional on the freeze
 % having lasted the minimum duration.
 
+dataset = 'MF';   % 'CS' or 'LC11', picks the table and the figure folder
 id_code = 'imm3_mob3_pc4';
-paths_out = path_generator('folder', 'experimental_vars/freeze_durations', 'bouts_id', id_code, 'imfirst', false);
+paths_out = path_generator('folder', fullfile('experimental_vars', 'freeze_durations', dataset), ...
+    'bouts_id', id_code, 'imfirst', false, 'dataset', dataset);
 
 col = cmapper();
-thresholds = define_thresholds('min_dur', 3);
+thresholds = define_thresholds('min_dur', 12);
 
 bouts = importdata(fullfile(paths_out.dataset, 'bouts.mat'));
 bouts = bouts_formatting(bouts, thresholds);
@@ -28,8 +30,8 @@ bouts = bouts_formatting(bouts, thresholds);
 % frames is not in the analysis. fd_distr_withparam_new and fd_summary_by_control
 % take is_censored as the censoring of the curves
 
-contact_threshold = 80;
-bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', false, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
+contact_threshold = 100;
+bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', true, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
 
 n_freezes = height(bouts_proc);
 n_end_of_record = sum(bouts_proc.is_censored & ~bouts_proc.censored_contacts & ~bouts_proc.censored_loom);
@@ -47,16 +49,17 @@ bouts_proc.late_onset = double(bouts_proc.onsets_loomaligned > split_latency_row
 % bouts_proc = bouts_proc(bouts_proc.sm < 1.5,:);
 % bouts_proc = bouts_proc(bouts_proc.sm_1s < 1.5,:);
 %bouts_proc = bouts_proc(bouts_proc.jump_start == 0, :);
-type = 'kde';
+type = 'cumulative';
 
 % Control variables: loom speed, number of moving flies and loom number. Measured
 % covariates can be added, 'sm_1s' for the social motion in the first second of the
 % freeze and 'fs' for the focal speed before it
 
-params = {'ls'};
-
-fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', true, 'paths', paths_out, 'scale', 'log', 'control_var', true);
-fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', true, 'paths', paths_out, 'scale', 'linear', 'control_var', true);
+params = {'sm'};
+fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', false, ...
+    'paths', paths_out, 'scale', 'log', 'control_var', true);
+fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', false, ...
+    'paths', paths_out, 'scale', 'linear', 'control_var', true);
 
 fh = fd_distr_withparam_by_moving_flies('bouts', bouts_proc,'type', type, 'params', params, 'export', true, 'paths', paths_out);
 

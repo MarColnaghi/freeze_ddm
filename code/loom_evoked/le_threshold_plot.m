@@ -38,7 +38,7 @@ addParameter(opt, 'parent', [], @(x) isempty(x) || isa(x, 'matlab.graphics.layou
 addParameter(opt, 'font_size', 24);
 addParameter(opt, 'legend', true);
 addParameter(opt, 'yaxis', true);
-addParameter(opt, 'ylim', [-5 155]);
+addParameter(opt, 'ylim', [-5 405]);
 addParameter(opt, 'frozen_start', [], @(x) isempty(x) || islogical(x) || isnumeric(x));
 parse(opt, varargin{:});
 
@@ -57,11 +57,12 @@ end
 
 e.quantiles = 5;
 col = cmapper([], 5);
+n_looms = length([unique(bouts.sloom)]);
 if isempty(parent)
     fh = figure('color','w','Position',[100,100, 450, 500]);
-    tl = tiledlayout(fh, 2, 1, 'TileSpacing', 'tight', 'Padding', 'compact');
+    tl = tiledlayout(fh, n_looms, 1, 'TileSpacing', 'tight', 'Padding', 'compact');
 else
-    tl = tiledlayout(parent, 2, 1, 'TileSpacing', 'tight', 'Padding', 'compact');
+    tl = tiledlayout(parent, n_looms, 1, 'TileSpacing', 'tight', 'Padding', 'compact');
 end
 
 i = 0; values = [];
@@ -84,7 +85,7 @@ for idx_slooms = [unique(bouts.sloom)]'
         end
         h_baseline = histogram(baseline.onsets_loomwin(in_range_baseline & baseline.sloom == idx_slooms), -100.5:1:500.5, 'DisplayStyle', 'stairs', 'EdgeColor', 'k', 'LineWidth', 1.2);
         if i == 1 && opt.Results.legend
-            legend([h_handle h_baseline], {'loom', 'baseline'}, 'Location', 'northeast', 'Box', 'off', 'FontSize', font_size - 4, 'AutoUpdate', 'off');
+            legend([h_handle h_baseline], {'loom', 'baseline'}, 'Location', 'northoutside', 'Box', 'off', 'FontSize', font_size - 4, 'AutoUpdate', 'off');
         end
     end
 
@@ -106,11 +107,11 @@ for idx_slooms = [unique(bouts.sloom)]'
         ylim(opt.Results.ylim)
     end
     values = [values; h_handle.Values(:)];
-    text(ax(i).XLim(1) + ((ax(i).XLim(2) - ax(i).XLim(1)) .* 0.025), ax(i).YLim(2) - 5, sprintf('[%1.1f %1.1f)', frame_range(1) ./ 60, frame_range(2) ./ 60) , 'FontSize', font_size - 4, 'FontName', 'Helvetica-Light' )
+    text(ax(i).XLim(1) + ((ax(i).XLim(2) - ax(i).XLim(1)) .* 0.02), ax(i).YLim(2) - 5, sprintf('[%1.1f %1.1f)', frame_range(1) ./ 60, frame_range(2) ./ 60) , 'FontSize', font_size - 5, 'FontName', 'Helvetica-Light' )
 
 end
 
-linkaxes(ax(:))
+linkaxes(ax(:), 'xy')
 %ylim([-2 round(max(values), -1) + 50])
 
 if isempty(parent)

@@ -15,8 +15,8 @@ clearvars
 
 %% Paths and parameters
 
-raw_dir = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_using_raw_files';
-d0_dir  = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_0';
+raw_dir = '/Users/marcocolnaghi/experimental_data/004--social_ddm/all_flies';
+d0_dir  = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_old_format';
 out_dir = '/Users/marcocolnaghi/experimental_data/004--social_ddm/dataset_resolved';
 
 if ~exist(out_dir, 'dir')

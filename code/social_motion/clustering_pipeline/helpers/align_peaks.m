@@ -73,8 +73,10 @@ ref_col_fit  = pad + round(ref_fit); %#ok<NASGU>
 x_axis_peak = (1:new_cols) - ref_col_peak;
 
 % --- 6. -------- BREAK TIMES (CENTERED) --------
+% Only the freezes that ended with a break have a break time. The censored ones
+% (cut by a contact, by the end of the loom cycle or of the recording) are NaN
 break_times = bouts_proc.durations(sort_order);
-break_times(break_times > 630) = NaN;
+break_times(logical(bouts_proc.is_censored(sort_order))) = NaN;
 
 break_times_peak = break_times + shifts_peak - round(ref_peak);
 

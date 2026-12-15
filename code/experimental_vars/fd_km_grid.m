@@ -38,6 +38,12 @@ function [fh, stats] = fd_km_grid(varargin)
 %                 'pooled' on all the freezes (quantilizer_v2 'global')
 %   type        'hist'     'hist' bars, 'cumulative' Kaplan-Meier curves
 %   bin_f       10         bin width in frames
+%   start_f     []         first frame of the first bin, the truncation point.
+%                 Empty: the shortest duration in the table (min_dur of
+%                 loom_evoked_freezes). Durations are whole frames, so the edges
+%                 sit half a frame below each block of bin_f frames: every bin
+%                 holds exactly bin_f possible durations, no duration falls on an
+%                 edge, and only whole bins up to xmax_s are drawn
 %   xmax_s      10         upper limit of the time axis
 %   min_n       20         a panel with fewer freezes is left empty
 %   export      false      with 'paths' and 'name'
@@ -53,9 +59,10 @@ addParameter(opt, 'rows', {'sm_1s'});
 addParameter(opt, 'cols', {'avg_fs_1s', 'ls'});
 addParameter(opt, 'edges', 'nested', @(x) any(strcmp(x, {'nested', 'cat', 'pooled'})));
 addParameter(opt, 'type', 'hist', @(x) any(strcmp(x, {'hist', 'cumulative'})));
-addParameter(opt, 'bin_f', 10);
+addParameter(opt, 'bin_f', 6);
+addParameter(opt, 'start_f', []);
 addParameter(opt, 'xmax_s', 10);
-addParameter(opt, 'min_n', 20);
+addParameter(opt, 'min_n', 0);
 addParameter(opt, 'font_size', 18);
 addParameter(opt, 'export', false);
 addParameter(opt, 'paths', []);
@@ -114,7 +121,11 @@ fh = figure('Color', 'w', 'Position', [100 100 280 * nC + 100, 230 * nR + 100]);
 tl = tiledlayout(nR, nC, 'TileSpacing', 'compact', 'Padding', 'compact');
 ax = gobjects(nR, nC);
 stats = repmat(struct('n', 0, 'n_cens', 0, 'frac_cens', NaN, 's_end', NaN, 'levels', [], 'range', []), nR, nC);
-edges_t = 0:bin_w:xmax;
+% Bins of bin_f whole frames from the truncation point, edges offset by half a frame
+start_f = opt.Results.start_f;
+if isempty(start_f), start_f = round(60 * min(T.durations_s)); end
+n_bin   = floor((round(60 * xmax) - start_f + 1) / opt.Results.bin_f);
+edges_t = (start_f - 0.5 + (0:n_bin) * opt.Results.bin_f) / 60;
 ymax = 0;
 row_col = row_colors(col, nR);
 
@@ -273,7 +284,9 @@ end
 function [mass, covered] = km_bin_mass(d, c, edges)
 % Kaplan-Meier mass of every bin: the steps of the curve that fall in it. covered
 % is false for the bins that reach past the longest observation when that one was
-% cut, their mass is not known (same as in fd_distr_withparam_new)
+% cut, their mass is not known (same as in fd_distr_withparam_new). The edges are
+% half a frame off the durations, so a bin whose last frame is the longest
+% observation is still covered
 covered = true(1, numel(edges) - 1);
 [f, x] = ecdf(d, 'Censoring', c);
 step = diff(f);
@@ -281,6 +294,6 @@ b = discretize(x(2:end), edges);
 ok = ~isnan(b);
 mass = accumarray(b(ok), step(ok), [numel(edges) - 1, 1])';
 if f(end) < 1 - 1e-9
-    covered = edges(2:end) <= max(d) + 1e-9;
+    covered = edges(2:end) <= max(d) + 0.5 / 60 + 1e-9;
 end
 end

@@ -49,6 +49,7 @@ addParameter(opt, 'bouts_with_loom', 'all');
 addParameter(opt, 'censoring', '');
 addParameter(opt, 'dur_var', 'durations');
 addParameter(opt, 'share_scale', true);
+addParameter(opt, 'bin_size', 1);
 
 parse(opt, varargin{:});
 
@@ -65,6 +66,7 @@ clamp = opt.Results.clamp;
 bouts_with_loom = opt.Results.bouts_with_loom;
 censoring = opt.Results.censoring;
 share_scale = opt.Results.share_scale;
+bin_size = opt.Results.bin_size;
 
 % Load Colors
 extra.quantiles = 5;
@@ -127,13 +129,6 @@ if ~ismember(dur_var, bouts.Properties.VariableNames)
         'Column ''%s'' is not in the bouts table.', dur_var);
 end
 
-switch plot_style
-    case 'bar3'
-        bin_size = 2;
-    case 'tile'
-        bin_size = 2;
-end
-
 % Filters that do not depend on the split variable, applied once. They are
 % all row-wise, so pulling them out of the loop leaves each tile identical
 % to what the per-condition filtering produced
@@ -189,9 +184,12 @@ else
     yl = [-time_window(1) - 10, time_window(2) + 25];
 end
 
-% One bin grid for every tile, so that the tiles are directly comparable
-x_edges_full = -0.5:bin_size:max(durs_all) + 0.5;
-y_edges_full = -time_window(1) - 0.5:bin_size:time_window(2) + 0.5;
+% One bin grid for every tile, so that the tiles are directly comparable.
+% The upper limit goes a full bin past the largest value: with bin_size 2 and
+% `max + 0.5` the last edge could stop below the max (629.5 for the 630 cap),
+% and histogram2 silently drops everything outside the edges
+x_edges_full = -0.5:bin_size:max(durs_all) + 3 * bin_size;
+y_edges_full = -time_window(1) - 0.5:bin_size:time_window(2) +  3 * bin_size;
 
 % Counts over the full grid of every tile, so that neither the cropping
 % below nor a sparse tile can move the colour and z scaling
@@ -234,6 +232,9 @@ for r = 1:n_rows
         hold on
 
         h2h = histogram2(durs_all(mask), bouts.onsets_loomwin(mask), x_edges, y_edges, 'DisplayStyle', plot_style, 'FaceColor', 'flat', 'EdgeColor', 'none');
+
+        surf_plane = histcounts2(durs_all(mask), bouts.onsets_loomwin(mask), x_edges, y_edges);
+
         % If you want marginals
       %  h2h = histogram2(durs, 604 * ones(length(durs), 1), -0.5:1:601.5, 603:605, 'DisplayStyle', 'bar3', 'FaceColor', 'k', 'Normalization', 'pdf', 'EdgeColor','none');
       %  h2h = histogram2(-1 * ones(length(onsets), 1), onsets, -2:0,  -0.5:1:601.5, 'DisplayStyle', 'bar3', 'FaceColor', 'k', 'Normalization', 'pdf', 'EdgeColor','none');
@@ -252,10 +253,10 @@ for r = 1:n_rows
         % Set Axis Limits
         xlim(xl);
         ylim(yl);
-        zlim([-0.2, 40.2]);
+        zlim([-0.2, 80.2]);
 
         % Set Colormap
-        colorcet('L07');
+        colorcet('L06');
         clim([0 80])
 
         % Apply Generic Changes
@@ -283,7 +284,7 @@ for r = 1:n_rows
 
                 end
                 % Set Colormap
-                colormap(flipud(colorcet('L07')));
+                colormap(colorcet('L06'));
                 clim([0 80])
 
             case 'tile'

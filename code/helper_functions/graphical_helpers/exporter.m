@@ -23,7 +23,8 @@ if opt.Results.flag
         set(fh, 'InvertHardcopy', 'off');
         print(fh, fl, '-dpdf', '-painters');
         fh.Color = col;
-    
+
+        
     elseif strcmp(opt.Results.padding, 'figure') && endsWith(fl, '.svg')
         % full figure canvas (exportgraphics crops to content in R2022b), so
         % figures with the same Position export at the same page size

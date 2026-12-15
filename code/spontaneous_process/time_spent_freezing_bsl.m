@@ -1,10 +1,11 @@
+
+dataset = 'LC11';   % 'CS' or 'LC11', picks the table, the caches and the figure folder
+
 id_code = 'imm3_mob3_pc4';
-paths_out = path_generator('folder', 'descriptive/fd_durs', 'bouts_id', id_code, 'imfirst', false);
+paths_out = path_generator('folder', fullfile('spontaneous_process','time_spent_freezing_bsl'), 'dataset', dataset);
 
 col = cmapper();
 thresholds = define_thresholds;
-% thresholds.le_window_fl = [5 40];
-% thresholds.le_window_sl = [15 50];
 
 bouts = importdata(fullfile(paths_out.dataset, 'bouts.mat'));
 bouts = bouts_formatting(bouts, thresholds);
@@ -14,20 +15,16 @@ bouts_spontaneous = data_parser_new(bouts, 'period', 'bsl', 'window', 'le', 'typ
 bouts_le = data_parser_new(bouts, 'period', 'loom', 'window', 'le', 'type', 'immobility', 'nloom', 2:20, 'min_dur', 30);
 bouts_all = data_parser_new(bouts);
 
-[G, fly_ids, periods] = findgroups(bouts_all.fly, bouts_all.period);
+% A bout belongs to the period it starts in, so a freeze that starts late in
+% baseline can run far into the loom period. Split every freeze at the
+% baseline/loom edge and give each period only the frames that fall in it.
+edge = max(bouts.onsets(bouts.period == 0));    % last baseline frame (18000)
+in_bsl  = max(0, min(bouts_all.ends, edge) - bouts_all.onsets) / 60;
+in_loom = max(0, bouts_all.ends - max(bouts_all.onsets, edge)) / 60;
 
-total_freeze_time = splitapply(@sum, bouts_all.durations_s, G);
-
-T_freeze = table(fly_ids, periods, total_freeze_time, ...
-    'VariableNames', {'fly','period','total_freeze_time_s'});
-
-T_freeze = sortrows(T_freeze, {'period','total_freeze_time_s'}, ...
-                               {'descend','descend'});
-
-T_freeze.period = categorical(T_freeze.period, ...
-    [0 1], {'bsl','loom'});
-
-T_wide = unstack(T_freeze, 'total_freeze_time_s', 'period');
+[G, fly_ids] = findgroups(bouts_all.fly);
+T_wide = table(fly_ids, splitapply(@sum, in_bsl, G), splitapply(@sum, in_loom, G), ...
+    'VariableNames', {'fly','bsl','loom'});
 
 threshold_duration = 100;
 T_wide = sortrows(T_wide, 'bsl');

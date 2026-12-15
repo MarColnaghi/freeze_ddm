@@ -13,7 +13,13 @@ function [fh, bouts_sorted] = plot_sorted_freezes_sm(varargin)
 %                  0:4 [0]. Freezes are grouped by condition, longest first, and a
 %                  band below the x axis shows the condition in the plot_raster colours
 %   loom_speed     loom speed [50]
-%   paths          output of path_generator [path_generator]
+%   genotype       genotype code(s) to select the flies, bouts.genotype (LC11
+%                  dataset: 2 LC11TNT, 3 EmptyTNT; CS has 1 only) [all]
+%   paths          output of path_generator [path_generator]; pass
+%                  path_generator('dataset', 'LC11') for the LC11 experiment
+%   contact_threshold  distance (dataset mm x 50/3) under which a freeze is cut
+%                  as a contact [define_thresholds]. LC11 and CS mm differ by
+%                  ~21%, so 70 is not the same physical distance in both
 %   censoring      administrative cap in s [10.5]
 %   truncation     shortest freeze kept in s [0.2]
 %   fps            frame rate [60]
@@ -29,6 +35,8 @@ function [fh, bouts_sorted] = plot_sorted_freezes_sm(varargin)
 opt = inputParser;
 addParameter(opt, 'moving_flies', 0);
 addParameter(opt, 'loom_speed', 50);
+addParameter(opt, 'genotype', []);
+addParameter(opt, 'contact_threshold', []);
 addParameter(opt, 'paths', []);
 addParameter(opt, 'censoring', 10.5);
 addParameter(opt, 'truncation', 0.2);
@@ -54,8 +62,16 @@ min_len = round(p.truncation * p.fps);
 bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
 bouts = bouts_formatting(bouts, define_thresholds);
 bouts = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 1:20, 'min_dur', min_len);
-bouts = bouts(bouts.sloom == p.loom_speed & ismember(bouts.moving_flies, p.moving_flies), :);
-bouts = impose_contact_threshold(bouts);
+in_selection = bouts.sloom == p.loom_speed & ismember(bouts.moving_flies, p.moving_flies);
+if ~isempty(p.genotype)
+    in_selection = in_selection & ismember(bouts.genotype, p.genotype);
+end
+bouts = bouts(in_selection, :);
+if isempty(p.contact_threshold)
+    bouts = impose_contact_threshold(bouts);
+else
+    bouts = impose_contact_threshold(bouts, 'threshold', p.contact_threshold);
+end
 bouts = bouts(bouts.durations >= min_len, :);   % truncation again on the observed time
 
 % Same number of freezes per condition: random subsample, reproducible, and the

@@ -29,7 +29,7 @@ window = 15;
 
 before = break_times_peak_valid < -window;
 after  = break_times_peak_valid > window;
-during = ~(after | before);
+during = ~(after | before) & ~isnan(break_times_peak_valid); % censored freezes have no break
 
 conds = {before, during, after};
 

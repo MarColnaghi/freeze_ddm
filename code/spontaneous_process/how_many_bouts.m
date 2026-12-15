@@ -39,7 +39,7 @@ dur_per_fly.sum = accumarray( ...
 
 
 fly_moving = accumarray(fly_idx, bouts_spontaneous.moving_flies, [], @mode);
-fly_colors = col.vars.moving_flies(fly_moving + 1, :);
+fly_colors = col.n_mov_flies(fly_moving + 1, :);   % I2, N=5: 0 moving = light blue ... 4 = orange
 
 [sorted_counts, sorted_i] = sort(counts_x_fly);
 sorted_colors = fly_colors(sorted_i, :);

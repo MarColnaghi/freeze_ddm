@@ -5,7 +5,7 @@ opt = inputParser;
 addParameter(opt, 'save', 'both');
 addParameter(opt, 'paths', '');
 addParameter(opt, 'imfirst', false);
-addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11'})));
+addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF', 'DGRP'})));
 
 parse(opt, varargin{:});
 
@@ -42,8 +42,11 @@ parse(opt, varargin{:});
 %                       loom, NaN when that loom lands before frame 61
 %   avg_fs              mean focal velocity over the whole bout, uncapped
 %   avg_pc              mean pixelchange over the whole bout, uncapped
-%   genotype            1 for the CS dataset. 2 LC11TNT and 3 EmptyTNT for the LC11 one
-%   moving_flies        number of moving flies around the focal fly, 0-4
+%   genotype            1 for the CS dataset. 2 LC11TNT and 3 EmptyTNT for the LC11 one.
+%                       1 for MF, where every fly is CS
+%   moving_flies        number of moving flies around the focal fly, 0-4. In MF
+%                       the number of other flies in the arena, group size - 1,
+%                       all of them wild-type and loom-responsive
 %   onsets              bout onset in frames
 %   ends                one past the bout's last frame, so a bout spans
 %                       onsets : ends - 1
@@ -69,6 +72,26 @@ parse(opt, varargin{:});
 %                       this bout, from how the last run is closed below. It is
 %                       left uncorrected on purpose, a censored length is not
 %                       an exact one
+%
+% MF only, after censored_end:
+%   sex                 1 female, 2 male group (all flies of a recording share it)
+%   focal               raw index of the focal fly in its recording, 1-5
+%   recording           recording ID, shared by the flies of one arena, which
+%                       are each other's surrounding flies and so not
+%                       independent
+%
+% DGRP only, after censored_end. Every fly is alone, so moving_flies is 0, the
+% social averages are 0 and jump_flies is 0. genotype is 3, EmptyTNT as in LC11:
+%   dgrp                DGRP line number
+%   source              1 AL, 2 MH, the prefix of the file name
+%   rig                 FH number, 0-3
+%   rig_v2              true for the _V2 rigs
+%   camera              0 none in the name, 1 CamA, 2 CamB
+%   age_min, age_max    age range in days, from <min>to<max>days
+%   arena               fly index within its recording, 0-3
+%   simple              true for the _simple_scored_frames tracking
+%   recording           recording ID, shared by the flies filmed together
+%                       (same source, rig, camera and time stamp)
 %
 % bouts_formatting then adds `id` and overwrites `le`, `onsets_loomwin` and
 % `nloom_loomwin`.
@@ -128,9 +151,43 @@ switch opt.Results.dataset
         token = '*_%dTrh%dNorpA-*';
         token_args = @(n_mov, speed) [4 - n_mov, n_mov];
         speeds = 50;
+
+    case 'MF'
+        % Mirjam's groups of 1-5 wild-type flies, see generate_dataset_resolved_mf.
+        % Every fly is a focal fly in turn, so n_mov is the group size - 1. 50 cm for all
+        directory = '/Users/marcocolnaghi/experimental_data/005--mirjam_mf-multflies/dataset_resolved/';
+        token = 'CF-CS_%d*';
+        token_args = @(n_mov, speed) n_mov + 1;
+        speeds = 50;
+        genotype = 1;
+        rec_ids = containers.Map('KeyType', 'char', 'ValueType', 'double');
+
+    case 'DGRP'
+        % Single flies of the DGRP lines, read straight from the raw per-fly
+        % files: each is resolved in memory by resolve_experiment, exactly as
+        % generate_dataset_resolved_lc11 does it, but not written out (a
+        % dataset_resolved of 5600 flies would take ~30 GB). Every fly is alone,
+        % so the surrounding columns are NaN and their sums 0. The fly ID is
+        % the file's position in name order. No surrounding flies, so one pass
+        % with n_mov = 0. 25 cm for all
+        directory = '/Users/marcocolnaghi/experimental_data/007--dgrp_single/';
+        token = '*_scored_frames.csv';
+        token_args = @(n_mov, speed) [];
+        speeds = 25;
+        n_moving = 0;
+        genotype = 3;
+        rec_ids = containers.Map('KeyType', 'char', 'ValueType', 'double');
+        dgrp_params = struct('speed_cap', 75, 'fly_radius', 1.5, 'dist_scale', 25, 'still_vel', 20, ...
+            'freeze_gap', 3, 'bout_min', 30, 'n_looms', 20, 'loom_first_row', 18000, ...
+            'loom_bridge', 3, 'loom_min', 20, 'loom_max', 40);
 end
 
 n_files = numel(dir(fullfile(directory, '*.csv')));
+
+% Built up per file and stacked once at the end. Growing the tables row by row
+% is quadratic, which starts to show with thousands of flies
+z_all = {};
+l_all = {};
 
 for idx_sloom = 1:length(speeds)
 
@@ -140,13 +197,23 @@ for idx_sloom = 1:length(speeds)
 
         loom_speed = speeds(idx_sloom);
 
+        if strcmp(opt.Results.dataset, 'DGRP')
+            [~, name_order] = sort({listing.name});
+            listing = listing(name_order);
+        end
+
         for kf = 1:length(listing)
 
-            Fly1 = readtable([directory, listing(kf).name]);
-            Fly1.Properties.VariableNames{1} = 'frame';
             fly_id = fly_id + 1;
-            tokens = regexp(listing(kf).name, '\.fly(\d+)\.csv', 'tokens');
-            fly_number = str2double(tokens{1}{1});
+            if strcmp(opt.Results.dataset, 'DGRP')
+                Fly1 = read_dgrp_fly(directory, listing(kf).name, dgrp_params);
+                fly_number = kf;
+            else
+                Fly1 = readtable([directory, listing(kf).name]);
+                Fly1.Properties.VariableNames{1} = 'frame';
+                tokens = regexp(listing(kf).name, '\.fly(\d+)\.csv', 'tokens');
+                fly_number = str2double(tokens{1}{1});
+            end
 
             if strcmp(opt.Results.dataset, 'LC11')
                 geno_name = regexp(listing(kf).name, '-(\w+TNT)_', 'tokens', 'once');
@@ -315,14 +382,55 @@ for idx_sloom = 1:length(speeds)
             z.censored_end = false(height(z), 1);
             z.censored_end(end) = true;
 
-            soc_mot = [soc_mot; l];
-            bouts = [bouts; z];
+            if strcmp(opt.Results.dataset, 'MF')
+                % MATLAB does not return nested tokens, so the recording name and
+                % the focal index come first and the sex is read from the name
+                mf = regexp(listing(kf).name, '^(CF-CS_\d[FM]-.*)\.focal(\d)\.fly\d+\.csv$', 'tokens', 'once');
+                assert(numel(mf) == 2, 'load_flies_new:mfName', ...
+                    'Cannot read the recording and the focal fly from %s.', listing(kf).name);
+                sex = regexp(mf{1}, '^CF-CS_\d([FM])-', 'tokens', 'once');
+                if ~isKey(rec_ids, mf{1})
+                    rec_ids(mf{1}) = rec_ids.Count + 1;
+                end
+                z.sex = (1 + strcmp(sex{1}, 'M')) .* ones(height(z), 1);
+                z.focal = str2double(mf{2}) .* ones(height(z), 1);
+                z.recording = rec_ids(mf{1}) .* ones(height(z), 1);
+            end
+
+            if strcmp(opt.Results.dataset, 'DGRP')
+                dg = regexp(listing(kf).name, ['^(AL|MH)-DGRP(\d+)_Empty_25cm_TNTonX_Female_(\d+)to(\d+)days_20Loom_' ...
+                    'FH(\d)(_V2|)_(NA|CamA|CamB)_(\d{4}-\d\d-\d\dT[\d_]+?)_fly(\d)(_simple|)_scored_frames\.csv$'], 'tokens', 'once');
+                assert(numel(dg) == 10, 'load_flies_new:dgrpName', ...
+                    'Cannot read the DGRP metadata from %s.', listing(kf).name);
+                rec_key = strjoin(dg([1 5 6 7 8]), '|');
+                if ~isKey(rec_ids, rec_key)
+                    rec_ids(rec_key) = rec_ids.Count + 1;
+                end
+                n_z = height(z);
+                z.dgrp = str2double(dg{2}) .* ones(n_z, 1);
+                z.source = (1 + strcmp(dg{1}, 'MH')) .* ones(n_z, 1);
+                z.rig = str2double(dg{5}) .* ones(n_z, 1);
+                z.rig_v2 = ~isempty(dg{6}) & true(n_z, 1);
+                z.camera = (find(strcmp(dg{7}, {'NA', 'CamA', 'CamB'})) - 1) .* ones(n_z, 1);
+                z.age_min = str2double(dg{3}) .* ones(n_z, 1);
+                z.age_max = str2double(dg{4}) .* ones(n_z, 1);
+                z.arena = str2double(dg{9}) .* ones(n_z, 1);
+                z.simple = ~isempty(dg{10}) & true(n_z, 1);
+                z.recording = rec_ids(rec_key) .* ones(n_z, 1);
+            end
+
+            l_all{end + 1} = l; %#ok<AGROW>
+            z_all{end + 1} = z; %#ok<AGROW>
 
             fprintf('i%d-m%d-pc%d. Fly %d out of %d. \n', thresholds.fill_in_imm - 1, thresholds.fill_in_mob - 1, thresholds.pc, fly_id, n_files)
         end
     end
 end
 
+
+bouts = vertcat(bouts, z_all{:});
+soc_mot = vertcat(soc_mot, l_all{:});
+clear z_all l_all
 
 bouts.nloom(bouts.nloom > 20) = bouts.nloom(bouts.nloom > 20) - 20;
 bouts.nloom_loomwin(bouts.nloom_loomwin > 20) = bouts.nloom_loomwin(bouts.nloom_loomwin > 20) - 20;
@@ -352,4 +460,25 @@ if ~isempty(opt.Results.paths)
         case 'bouts'
             save(bouts_file, 'bouts', '-v7.3')
     end
+end
+
+end
+
+
+function Fly1 = read_dgrp_fly(directory, name, params)
+% One DGRP fly as a dataset_resolved table, built in memory by resolve_experiment
+% with the raw file as the only fly. Columns as out_cols in generate_dataset_resolved
+
+sur_cols = cell(1, 12);
+for idx_sur = 1:4
+    sur_cols(3*idx_sur - 2 : 3*idx_sur) = {sprintf('speed_sur_fly_%d', idx_sur), ...
+        sprintf('angle_sur_fly_%d', idx_sur), sprintf('motion_sur_fly_%d', idx_sur)};
+end
+out_cols = [{'frame', 'looming_bout', 'velocity', 'pixelchange', 'walk_bout', 'freeze_bout', ...
+    'jumps', 'low_vel_bout', 'fly_x_mm', 'fly_y_mm'}, sur_cols, ...
+    {'sum_speed', 'sum_angle', 'sum_motion', 'freeze', 'dist_1', 'dist_2', 'dist_3', 'dist_4', 'dist_min'}];
+
+params.files = {name};
+M = resolve_experiment(directory, erase(name, '_scored_frames.csv'), params);
+Fly1 = array2table(M, 'VariableNames', out_cols);
 end

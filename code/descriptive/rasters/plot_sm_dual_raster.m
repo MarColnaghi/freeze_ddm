@@ -3,12 +3,18 @@ function [fh, ax, bouts_proc] = plot_sm_dual_raster(ts, varargin)
 %   [fh, ax, bouts_proc] = plot_sm_dual_raster(ts, 'moving_flies', 2)
 %
 %   ts           sorted table returned by plot_raster (fly, moving_flies, ...).
-%                The rows of the chosen condition keep the order of ts.
+%                The rows of the chosen condition keep the order of ts. Its
+%                flies also set the selection of the bouts, so a genotype
+%                chosen in plot_raster (LC11) carries over here.
 %
 %   Options (all optional)
 %   moving_flies   condition to plot, number of moving flies [0]
 %   loom_speed     loom speed used to select the bouts [50]
-%   paths          output of path_generator [path_generator]
+%   genotype       genotype code(s), bouts.genotype (LC11: 2 LC11TNT, 3 EmptyTNT;
+%                  CS has 1 only). Keeps only the flies of ts with that genotype,
+%                  for a ts that was not already restricted in plot_raster [all]
+%   paths          output of path_generator [path_generator]; pass the same
+%                  paths as plot_raster, e.g. path_generator('dataset', 'LC11')
 %   xlim           x limits in frames [16200, last frame]
 %   fs_clim        colour limits of the focal speed layer [0 25]
 %   sm_clim        colour limits of the social motion layer [0 1]
@@ -17,10 +23,14 @@ function [fh, ax, bouts_proc] = plot_sm_dual_raster(ts, varargin)
 %   loom period, not frozen at loom start, loom-evoked window, loom 1:20,
 %   >= 30 frames), held constant over the bout. Same frame axis and fly order
 %   as plot_raster.
+%
+%   Needs speed_cache.mat in paths.cache_path; for LC11 build it once with
+%   build_caches('velocity', 'dataset', 'LC11').
 
 opt = inputParser;
 addParameter(opt, 'moving_flies', 0);
 addParameter(opt, 'loom_speed', 50);
+addParameter(opt, 'genotype', []);
 addParameter(opt, 'paths', []);
 addParameter(opt, 'xlim', []);
 addParameter(opt, 'fs_clim', [0 25]);
@@ -37,8 +47,25 @@ col_mov = colorcet('I2','N', 5);
 col_nloom = cmapper([], 30);
 fps = 60;
 
+% Bouts table, loaded first so that ts can be restricted to a genotype
+thresholds = define_thresholds;
+bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
+bouts = bouts_formatting(bouts, thresholds);
+if ~isempty(p.genotype)
+    ts = ts(ismember(ts.fly, unique(bouts.fly(ismember(bouts.genotype, p.genotype)))), :);
+    if isempty(ts)
+        error('plot_sm_dual_raster:noFlies', 'No fly of ts has genotype %s.', mat2str(p.genotype));
+    end
+end
+
 % Caches
-fs_cache = importdata(fullfile(paths.cache_path, 'speed_cache.mat'));
+fs_file = fullfile(paths.cache_path, 'speed_cache.mat');
+if ~isfile(fs_file)
+    error('plot_sm_dual_raster:noSpeedCache', ...
+        'No speed_cache.mat in %s. Build it with build_caches(''velocity'', ''dataset'', <dataset>).', ...
+        paths.cache_path);
+end
+fs_cache = importdata(fs_file);
 loom_mat = cache2mat(importdata(fullfile(paths.cache_path, 'loom_cache.mat')), 'selected_flies', ts.fly');
 
 % Median loom times over all the flies of ts, as in plot_raster
@@ -62,11 +89,10 @@ if isempty(p.xlim)
 end
 
 % Loom-evoked bouts
-thresholds = define_thresholds;
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-bouts = bouts_formatting(bouts, thresholds);
 bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 1:20, 'min_dur', 30);
-bouts_proc = bouts_proc(bouts_proc.sloom == p.loom_speed & bouts_proc.moving_flies == p.moving_flies, :);
+% Only the flies of ts (same loom speed and genotype as the raster)
+bouts_proc = bouts_proc(bouts_proc.sloom == p.loom_speed & bouts_proc.moving_flies == p.moving_flies ...
+    & ismember(bouts_proc.fly, selected_flies), :);
 
 % Bout-averaged SM, held constant over each freeze
 SM_mat = nan(n_flies, n_t);
