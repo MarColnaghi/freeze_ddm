@@ -41,3 +41,14 @@ signal-dependent noise. Not covered: the observation contaminant (the exporter r
 
 Keep the defaults `exact_ou` + `bridge`. Checking for a crossing only at the end of each step ends freezes late, and at
 60 Hz that made the median freeze past 0.5 s about 13% too long for the 0.5 s leak fit, whose start is 0.1 below the bound.
+
+## Without a fit
+
+`simple_model` builds the same struct from parameters you type in, so steps 1 and 2 are not needed:
+
+```matlab
+S   = simple_model('bias', 0.8, 'leak', 0.5, 'bound', 1);
+rts = sim_tv_dataset(S, 'n_rep', 5000, 'seed', 1);
+```
+
+`help simple_model` lists the options: start or gap, start spread, a signal, contact times, truncation, the short pool.
