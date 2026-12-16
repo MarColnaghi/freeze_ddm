@@ -132,7 +132,6 @@ for i = 1:3
 end
 
 if ~isempty(export_name)
-    exporter(fh, paths, [export_name '.pdf'])
-    exporter(fh, paths, [export_name '.png'])
+    export_all(fh, paths, export_name)
 end
 end

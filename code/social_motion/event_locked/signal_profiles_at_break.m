@@ -1,40 +1,27 @@
+% Signals of the surrounding flies before and after the break of long loom-evoked
+% freezes: the mean around the break, and the distribution over freezes 120, 60, 30
+% and 0 frames before it. One figure per signal. Freezes still going at the end of the
+% loom cycle have no break and are out.
+%
+% With contact_threshold at 0 the breaks that came with a contact are in, and they are
+% the peak at about 50 in the distance at the break. At 70 those freezes are out too.
+
 clearvars
 
-% Load the table first. We will take advantage of an already existing
-% dataset.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion/event_locked', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+dataset = 'CS';      % needs sumspeed_cache and sumangle_cache, which only CS has
+min_dur = 150;       % frames
+contact_threshold = 0;
+[bouts_proc, paths] = load_sm_freezes('folder', 'event_locked', 'dataset', dataset, ...
+    'min_dur', min_dur, 'contact_threshold', contact_threshold);
+bouts_proc = bouts_proc(~bouts_proc.is_censored, :);
 
-% Here you can change the window of loom-evoked
-thresholds = define_thresholds;
-thresholds = define_thresholds;
-
-bouts = bouts_formatting(bouts, thresholds);
-
-% Process the data: set thresholds for sm, fs and ln. Set minimum duration.
-bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 150);
-bouts_proc = bouts_proc(bouts_proc.durations < 630, :);
-
-% Extract the pre-freezing social motion
-inizio = 0;
-fine = 630;
 delay_after = 60;
-
-distance_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine], 'cache', 'mindist_cache');
-distance_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after, 'cache', 'mindist_cache');
-distance_freeze_inv = 1./distance_freeze;
-
-sm_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine]);
-sm_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after);
-
-ss_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine], 'cache', 'sumspeed_cache');
-ss_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after, 'cache', 'sumspeed_cache');
-
-sa_ = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine], 'cache', 'sumangle_cache');
-sa_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after, 'cache', 'sumangle_cache');
-
+at_break = {'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after};
+distance_freeze     = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'mindist_cache');
+distance_freeze_inv = 1 ./ distance_freeze;
+sm_freeze           = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'motion_cache');
+ss_freeze           = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'sumspeed_cache');
+sa_freeze           = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'sumangle_cache');
 
 %% Setup Datasets and Metadata
 datasets = {distance_freeze, ss_freeze, sm_freeze, sa_freeze, distance_freeze_inv};
@@ -133,8 +120,7 @@ for d = 1:numel(datasets)
     
     % Export
     save_name = sprintf('analysis_%s', datasets_str{d});
-    exporter(fh, paths, [save_name, '.pdf']);
-    exporter(fh, paths, [save_name, '.png']);
+    export_all(fh, paths, save_name)
 
     fprintf('Exported %s\n', save_name);
 end

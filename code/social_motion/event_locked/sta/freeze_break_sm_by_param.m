@@ -35,17 +35,17 @@ function fh = freeze_break_sm_by_param(varargin)
 %                               loom speed unless the parameter is ls itself
 %   split_sloom        true     false pools the loom speeds in one tile (the speeds
 %                               left by sloom_to_plot)
-%   error              'fly'    'fly' averages the freezes of a fly first and takes the
-%                               SEM over flies, 'freeze' treats every freeze as
-%                               independent (the band is then too narrow: a fly
-%                               contributes several freezes)
+%   error              'freeze' 'freeze' treats every freeze as independent (the band is
+%                               then too narrow: a fly contributes several freezes),
+%                               'fly' takes the median of the freezes of a fly first and
+%                               the SEM over flies
 %   delay_after        90       frames of signal kept after the break
 %   xlims_s            [-6 1.5] seconds around the break
-%   min_n              20       a lag is drawn when at least this many flies (freezes
+%   min_n              0        a lag is drawn when at least this many flies (freezes
 %                               for error 'freeze') contribute to it
 %   ylims              []       y limits of every tile, [0 1.5] when empty
 %   norm_factor        10       social motion is divided by it, as in the other figures
-%   mask_post_contact  true     the signal after the break is dropped from the first
+%   mask_post_contact  false    true: the signal after the break is dropped from the first
 %                               frame the nearest fly is closer than
 %                               contact_threshold. The contact censoring only looks
 %                               at the freeze, and a contact spikes the signal
@@ -54,6 +54,7 @@ function fh = freeze_break_sm_by_param(varargin)
 %   show_all           false    true adds, in every tile, a dashed grey curve pooling
 %                               all the freezes of the tile across the levels (same
 %                               error and min_n). Ignored for params 'all'
+%   cache              'motion_cache'  the signal, e.g. 'sumspeed_cache', 'sumangle_cache'
 %   export, paths               as in fd_distr_withparam_new
 
 opt = inputParser;
@@ -73,6 +74,7 @@ addParameter(opt, 'norm_factor', 10);
 addParameter(opt, 'mask_post_contact', false);
 addParameter(opt, 'contact_threshold', []);
 addParameter(opt, 'show_all', false);
+addParameter(opt, 'cache', 'motion_cache');
 parse(opt, varargin{:});
 
 all_bouts         = opt.Results.bouts;
@@ -82,7 +84,7 @@ export            = opt.Results.export;
 paths             = opt.Results.paths;
 sloom_to_plot     = opt.Results.sloom_to_plot;
 split_sloom       = opt.Results.split_sloom;
-by_fly           = strcmp(opt.Results.error, 'freezes');
+by_fly            = strcmp(opt.Results.error, 'fly');
 delay_after       = opt.Results.delay_after;
 xlims_s           = opt.Results.xlims_s;
 min_n             = opt.Results.min_n;
@@ -91,6 +93,7 @@ norm_factor       = opt.Results.norm_factor;
 mask_post_contact = opt.Results.mask_post_contact;
 contact_threshold = opt.Results.contact_threshold;
 show_all          = opt.Results.show_all;
+cache             = opt.Results.cache;
 
 camera_fps = 60;
 
@@ -124,7 +127,7 @@ end
 
 sm = extract_sm_from_bouts(freezes, 'type', 'onlyfreeze', 'output_type', 'mat', ...
     'align', 'offset', 'delay_after', delay_after, 'norm_factor', norm_factor, ...
-    'cache', 'motion_cache');
+    'cache', cache);
 
 % The last column is frame ends - 1 + delay_after, and ends is the first frame after
 % the freeze, which is t = 0
@@ -264,10 +267,7 @@ for idx_param = params
     if export
         suffix = '';
         if ~strcmp(event, 'break'), suffix = ['_' event]; end
-        exporter(fh, paths, sprintf('freeze_break_sm_%s%s.pdf', param, suffix))
-        exporter(fh, paths, sprintf('freeze_break_sm_%s%s.png', param, suffix))
-        exporter(fh, paths, sprintf('freeze_break_sm_%s%s.svg', param, suffix))
-
+        export_all(fh, paths, sprintf('freeze_break_sm_%s%s', param, suffix))
     end
 end
 end

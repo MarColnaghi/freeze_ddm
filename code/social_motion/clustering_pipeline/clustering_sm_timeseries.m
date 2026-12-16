@@ -25,9 +25,7 @@ is_censored = logical(bouts_proc.is_censored);   % no break observed
 
 % Figure-output paths (per clustering type)
 clustering_type = 'max';
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', fullfile('social_motion','clustering', clustering_type), 'bouts_id', id_code, ...
-    'imfirst', false, 'dataset', dataset);
+paths = sm_paths(fullfile('clustering', clustering_type), dataset);
 
 %% 
 % Visualize the Heatmap
@@ -72,8 +70,7 @@ axi = gca;
 axi.YAxis.Color = [1 1 1];
 axi.XAxis.Color = [1 1 1];
 
-exporter(fh, paths, 'notordered_profiles.pdf')
-exporter(fh, paths, 'notordered_profiles.png')
+export_all(fh, paths, 'notordered_profiles')
 
 %%
 n_clusters = 10;
@@ -157,15 +154,11 @@ ylabel({'Mean', 'Social Motion'})
 linkaxes([ax_distr(:)], 'x')
 xlim([0 630]);
 
-exporter(fh, paths, 'clusters_profiles.pdf')
-exporter(fh, paths, 'clusters_profiles.png')
-exporter(fh, paths, 'clusters_profiles.svg')
+export_all(fh, paths, 'clusters_profiles')
 
 axes(ax_distr(2))
 clim([90 91.2])
-exporter(fh, paths, 'clusters_profiles_nocolor.pdf')
-exporter(fh, paths, 'clusters_profiles_nocolor.png')
-exporter(fh, paths, 'clusters_profiles_nocolor.svg')
+export_all(fh, paths, 'clusters_profiles_nocolor')
 
 axes(ax_distr(2))
 clim([0 2])
@@ -177,7 +170,7 @@ Z = linkage(D, 'ward');
 dh = dendrogram(Z, 'Reorder', 1:length(all_unique_clusters));
 set(dh, 'Color', 'k', 'LineWidth', 2);
 apply_generic(gca)
-exporter(fh, paths, 'clusters_similarity.pdf')
+export_all(fh, paths, 'clusters_similarity')
 
 fh_distr = figure('color', 'w','Position', [100, 100, 900, 550]);
 tiledlayout(ceil(length(all_unique_clusters)/4), 4, 'Padding', 'loose', 'TileSpacing', 'compact')
@@ -276,8 +269,7 @@ for idx_cluster = 1:length(all_unique_clusters)
 
 end
 
-exporter(fh_distr, paths, 'clusters_freezedurations.pdf')
-exporter(fh_distr, paths, 'clusters_freezedurations.png')
+export_all(fh_distr, paths, 'clusters_freezedurations')
 
 fh = figure('color','w','Position',[100, 100, 400, 400]);
 hold on
@@ -295,8 +287,7 @@ end
 apply_generic(gca, 'xlim', [0 10], 'ylim', [0 1], 'tick_length', 0.025, 'xticks', 0:2:10)
 ylabel('ecdf')
 xlabel('Duration (s)')
-exporter(fh, paths, 'ecdf.pdf')
-exporter(fh, paths, 'ecdf.png')
+export_all(fh, paths, 'ecdf')
 
 
 %% --- Peak/fit alignment (see align_peaks)
@@ -362,8 +353,7 @@ cols = x_breaks + 1;
 apply_generic(gca, 'no_y', true, 'xlim', [-600 600]./2, 'xticks', -360:120:360, 'no_x', true)
 xticklabels(-6:2:6)
 
-exporter(fh, paths, 'sm_traces_aligned_2_peak.pdf')
-exporter(fh, paths, 'sm_traces_aligned_2_peak.png')
+export_all(fh, paths, 'sm_traces_aligned_2_peak')
 
 %%
 fh = figure('Position', [100 100 1300 700], 'Color', 'w');
@@ -384,9 +374,10 @@ for idx_sm = 1:3
             hold on
             i = i + 1;
 
-            [freezes_quant, mask_quant] = quantilizer_v2(bouts_proc, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+            [freezes_quant, mask_quant] = quantilizer(bouts_proc, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
 
             sum_freezes(i) = numel(mask_quant);
+            if isempty(mask_quant), continue, end    % LC11 has one loom speed
             histogram(freezes_quant.durations_s, min(freezes_quant.durations_s):bin_size:max(freezes_quant.durations_s), 'Normalization', 'pdf');
 
             ax_main = gca;
@@ -458,8 +449,7 @@ for idx_sm = 1:3
 end
 
 
-exporter(fh, paths, 'sm_divided_by_conditions.pdf')
-exporter(fh, paths, 'sm_divided_by_conditions.png')
+export_all(fh, paths, 'sm_divided_by_conditions')
 
 
 %%
@@ -614,11 +604,7 @@ end
 % --- EXPORT --------------
 % =========================
 
-exporter(fh_distr, paths, ...
-    sprintf('clusters_freezedurations_%s_%s.pdf', group_var_name, group_mode));
-
-exporter(fh_distr, paths, ...
-    sprintf('clusters_freezedurations_%s_%s.png', group_var_name, group_mode));
+export_all(fh_distr, paths, sprintf('clusters_freezedurations_%s_%s', group_var_name, group_mode))
 
 %%
 

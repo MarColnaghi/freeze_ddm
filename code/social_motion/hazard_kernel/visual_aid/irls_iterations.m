@@ -101,8 +101,6 @@ legend(axB, {'y = 0','y = 1','b^{(t)}','b^{(t+1)}','b^{(t+2)}','b* (converged)'}
 set(axB,'Box','off','FontSize',13,'Layer','top','TickDir','out');
 
 % ── export ───────────────────────────────────────────────────────────────
-outdir = fileparts(mfilename('fullpath'));
-exportgraphics(fh, fullfile(outdir,'irls_iterations.png'), 'Resolution',200);   % PNG preview
-paths = path_generator('folder','social_motion/hazard_kernel/visual_aid','imfirst',false);
-exporter(fh, paths, 'irls_iterations.pdf');   % vector PDF -> paths.fig (repo convention)
-fprintf('saved: %s\n       %s\n', fullfile(outdir,'irls_iterations.png'), fullfile(paths.fig,'irls_iterations.pdf'));
+paths = sm_paths('hazard_kernel/visual_aid', '');   % uses no data
+export_all(fh, paths, 'irls_iterations')
+fprintf('Saved irls_iterations to %s\n', paths.fig);

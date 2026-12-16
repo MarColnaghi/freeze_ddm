@@ -46,7 +46,7 @@ for idx_sm = 1:3
             i = i + 1;
             axes(ax(i));
 
-            [freezes_quant, mask] = quantilizer_v2(freezes, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+            [freezes_quant, mask] = quantilizer(freezes, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
 
             if isfield(extra, 'soc_mot_array')
                 ec.soc_mot_array = extra.soc_mot_array(mask, :);

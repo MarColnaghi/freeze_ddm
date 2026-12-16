@@ -15,7 +15,10 @@ fly and draws the overlays. The traces come from dataset_resolved, read here.
 The index is clips.csv written by clips_freeze_break.m (WRITE_CLIPS = false):
 one row per freeze with its rows (MATLAB, 1-based), its event frame in the
 video and the video path. Loom onsets are the starts of the looming_bout runs
-of dataset_resolved (loom k = run k), as in load_flies_new.
+of dataset_resolved (loom k = run k), as in load_flies_new. jump_start (the fly
+jumped in the bout right before the freeze) comes from the bouts table through
+clips.csv; the jump frames drawn on the clip are the `jumps` column of
+dataset_resolved, which jump_start is computed from.
 Standard library only; needs ssh key access to the lab computer, ffmpeg there
 and locally.
 """
@@ -60,7 +63,8 @@ SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAli
        '-o', 'ControlPersist=600', args.host]
 
 # --- index ---
-INT = ['fly', 'nloom', 'onset_row', 'end_row', 'frames_observed', 'frames_full', 'event_frame_video']
+INT = ['fly', 'nloom', 'onset_row', 'end_row', 'frames_observed', 'frames_full', 'jump_start',
+       'event_frame_video']
 with open(INDEX, newline='') as fh:
     CLIPS = list(csv.DictReader(fh))
 for i, c in enumerate(CLIPS):
@@ -70,7 +74,7 @@ for i, c in enumerate(CLIPS):
     c['dist_min'] = float(c['dist_min']) if c['dist_min'] not in ('', 'NaN') else None
     c['frame0'] = c['event_frame_video'] - (c['end_row'] - 1)   # video frame of 0-based row 0
 PUBLIC = [{k: c[k] for k in ('id', 'fly', 'loom', 'nloom', 'outcome', 'onset_row', 'end_row',
-                             'frames_observed', 'frames_full', 'dist_min', 'video_id')} for c in CLIPS]
+                             'frames_observed', 'frames_full', 'jump_start', 'dist_min', 'video_id')} for c in CLIPS]
 
 
 # --- dataset_resolved, per fly ---
@@ -96,7 +100,7 @@ def load_fly(fly):
     files = list(Path(args.resolved).glob(f'*.fly{fly}.csv'))
     if len(files) != 1:
         raise RuntimeError(f'{len(files)} dataset_resolved files for fly {fly}')
-    x, y, pc, dist, loom = [], [], [], [], []
+    x, y, pc, dist, loom, jumps = [], [], [], [], [], []
     with open(files[0], newline='') as fh:
         for r in csv.DictReader(fh):
             x.append(nan_or(r['fly_x_mm']))
@@ -104,9 +108,11 @@ def load_fly(fly):
             pc.append(nan_or(r['pixelchange']))
             dist.append(nan_or(r['dist_min']))
             loom.append(r['looming_bout'] not in ('0', '', 'NaN'))
+            if r['jumps'] not in ('0', '', 'NaN'):
+                jumps.append(len(loom) - 1)
     on = [i for i in range(len(loom)) if loom[i] and (i == 0 or not loom[i - 1])]
     off = [i + 1 for i in range(len(loom)) if loom[i] and (i == len(loom) - 1 or not loom[i + 1])]
-    d = {'x': x, 'y': y, 'pc': pc, 'dist': dist, 'loom_on': on, 'loom_off': off, 'n': len(loom)}
+    d = {'x': x, 'y': y, 'pc': pc, 'dist': dist, 'loom_on': on, 'loom_off': off, 'jumps': jumps, 'n': len(loom)}
     with fly_lock:
         fly_cache[fly] = d
         while len(fly_cache) > 30:
@@ -142,6 +148,7 @@ def pc_centres(d, r0, r1):
 def trace(c):
     r0, r1, lo, d = window(c)
     k = c['nloom'] - 1
+    before = [j for j in d['jumps'] if j < c['onset_row'] - 1]
     px = lambda v: None if v is None else round(v / MM_PER_PX, 2)   # noqa: E731
     mm = lambda v: None if v is None else round(v * DIST_TO_MM, 3)  # noqa: E731
     return {
@@ -150,6 +157,9 @@ def trace(c):
         # events, as 0-based frames of the clip
         'loom_on': lo - r0, 'loom_off': d['loom_off'][k] - r0,
         'freeze_on': c['onset_row'] - 1 - r0, 'event': c['end_row'] - 1 - r0,
+        'jumps': [j - r0 for j in d['jumps'] if r0 <= j < r1],
+        # the last jump before the freeze, negative when it is before the clip
+        'jump_last': before[-1] - r0 if c['jump_start'] and before else None,
         'x': [px(v) for v in d['x'][r0:r1]], 'y': [px(v) for v in d['y'][r0:r1]],
         'pc': d['pc'][r0:r1], 'dist_mm': [mm(v) for v in d['dist'][r0:r1]],
         'pc_centre': pc_centres(d, r0, r1),

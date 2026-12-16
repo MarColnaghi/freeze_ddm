@@ -24,6 +24,7 @@ function [bl, info] = generate_accumulator_dataset(bl_t, sm_in, P)
 %           right-censored at that length).
 %   P     : struct with fields dt, mu0, beta, sigma, lambda, theta, n_aug,
 %           maxT_fr, trunc_point, seed.
+%           Optional: ndt, frames added to every first passage (default 0).
 %
 %   Returns:
 %     bl   : synthetic bout table ready for RUN_HAZARD_KERNEL — one row per
@@ -42,6 +43,8 @@ function [bl, info] = generate_accumulator_dataset(bl_t, sm_in, P)
         assert(isfield(P, req{i}), 'generate_accumulator_dataset:missingParam', ...
                'P.%s is required', req{i});
     end
+
+    if ~isfield(P, 'ndt'), P.ndt = 0; end
 
     nB    = numel(sm_in);
     n_aug = P.n_aug;

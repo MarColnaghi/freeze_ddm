@@ -138,6 +138,44 @@ col.opto = '#EE6464';
 
 col.genotype = {'#784770', '#0F4D60', '#B34B4B'};
 
+% DGRP lines. dgrp.col is the set in use, one of
+%   alex   the colours of Alex's % flies freezing figure
+%   c6     colorcet C6 in 14 even steps, in the line order of that figure, so every line
+%          keeps about its hue
+%   i1     colorcet I1 in 14 steps, given to the lines so that the hues are as close to
+%          Alex's as they can be. I1 goes from blue to green to orange, so the purple and
+%          pink lines (859, 315, 375, 362) cannot match
+% Rows go with dgrp.line; look a line up by its number:
+%   [~, k] = ismember(line_ids, col.dgrp.line);  c = col.dgrp.col(k, :);
+dgrp = [ ...
+    399  232 125 114
+    589  215 141  49
+    531  189 156  51
+    129  156 168  52
+    627  109 178  52
+    355   84 185  98
+     57   86 189 151
+    313   86 188 194
+    774   81 179 230
+    303   73 162 248
+    859  161 139 248
+    315  209 118 241
+    375  233 107 210
+    362  237 112 166];
+col.dgrp.line = dgrp(:, 1);
+col.dgrp.alex = dgrp(:, 2:4) / 255;
+
+% Not colorcet('C6', 'N', 14): the map is cyclic, its first and last colours would match
+c6 = colorcet('C6', 'N', 256);
+n_dgrp = size(dgrp, 1);
+col.dgrp.c6 = c6(round((0:n_dgrp - 1) * 256 / n_dgrp) + 1, :);
+
+% Step of I1 of each line, from matchpairs on the distance in Lab a, b
+i1 = colorcet('I1', 'N', n_dgrp);
+col.dgrp.i1 = i1([14 11 10 9 8 7 6 4 2 1 3 5 12 13], :);
+
+col.dgrp.col = col.dgrp.c6;
+
 col.areas = cbrewer2('RdPu', 12);
 col.areas(11,:) = [87 167 115]/255;
 

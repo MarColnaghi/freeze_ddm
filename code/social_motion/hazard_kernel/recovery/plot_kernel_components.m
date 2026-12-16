@@ -2,7 +2,7 @@ function fh = plot_kernel_components(src, opts, lag_fr, fps, beta_list)
 %PLOT_KERNEL_COMPONENTS  The weighted basis components b_j*B(:,j) behind kernels A and B.
 %
 %   fh = plot_kernel_components(R, opts, lag_fr, fps, beta_list)
-%   fh = plot_kernel_components('results/ddm_kernel_recovery_20260730_095354.mat')
+%   fh = plot_kernel_components(fullfile(paths.results, 'ddm_kernel_recovery_20260730_095354.mat'))
 %
 %   Same idea as the third panel of visual_aid/kernel_fit_single.m (model A,
 %   raised cosines) and visual_aid/kernel_fit_exp.m (model B, exponential bank):

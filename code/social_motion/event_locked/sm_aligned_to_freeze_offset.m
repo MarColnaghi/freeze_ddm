@@ -31,24 +31,8 @@ clearvars
 % Pooling the last two, as the duration histograms reasonably do, would put a
 % real event and a non-event in the same average.
 
-% Load the table first. We will take advantage of an already existing
-% dataset.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion/proximity', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-
-% Here you can change the window of loom-evoked
-thresholds = define_thresholds;
-%thresholds = define_thresholds;
-
-bouts = bouts_formatting(bouts, thresholds);
-
-% Process the data: set thresholds for sm, fs and ln. Set minimum duration.
-bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 30);
-
-% Adds is_censored / censored_contacts / censored_loom / ending_time. Slow: it
-% loads the mindist cache and walks every bout, so call it once
-bouts_proc = impose_contact_threshold(bouts_proc);
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bouts_proc, paths] = load_sm_freezes('folder', 'event_locked', 'dataset', dataset);
 
 fine = 630;
 delay_after = 90;   % frames kept past the anchor, as in signals_aligned_2_offset
@@ -60,16 +44,9 @@ window_cut = bouts_proc.censored_loom;
 fprintf('%d bouts: %d uncensored, %d collision-censored, %d window-censored (dropped)\n', ...
     height(bouts_proc), sum(uncensored), sum(collision), sum(window_cut));
 
-% For the collision panel the anchor is the contact frame, not the recorded end
-% of the bout. ending_time is the 1-based frame within the bout at which contact
-% happened, so retargeting ends to onsets + ending_time makes 'align', 'offset'
-% put t = 0 there. For uncensored bouts ending_time equals durations, so the
-% same expression leaves that panel's anchor exactly where it was
-bouts_at_contact = bouts_proc;
-bouts_at_contact.ends = bouts_proc.onsets + bouts_proc.ending_time;
-
+% ends is the end of the freeze as observed, so 'align', 'offset' puts t = 0 at the
+% break of an uncensored freeze and at the contact of a collision
 panel_mask  = {uncensored, collision};
-panel_table = {bouts_proc, bouts_at_contact};
 panel_name  = {'Uncensored (freeze break)', 'Collision (contact)'};
 
 n_keep = fine + delay_after + 1;
@@ -92,7 +69,7 @@ for p = 1:numel(panel_mask)
         continue
     end
 
-    b = panel_table{p}(sel, :);
+    b = bouts_proc(sel, :);
 
     sm_freeze = extract_sm_from_bouts(b, 'type', 'onlyfreeze', 'output_type', 'mat', ...
         'align', 'offset', 'delay_after', delay_after);
@@ -127,3 +104,5 @@ for p = 1:numel(panel_mask)
 end
 
 linkaxes(ax, 'xy')
+
+export_all(fh, paths, 'sm_aligned_to_freeze_offset')

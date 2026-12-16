@@ -27,8 +27,9 @@ function bouts = generate_bouts_table(gap_imm, varargin)
 %                        to try a setting without touching datasets/
 %   dataset   'CS'       which experiment to read, see load_flies_new: 'CS'
 %                        (004--social_ddm), 'LC11' (006--lc11) or 'MF'
-%                        (005--mirjam_mf-multflies) or 'DGRP'
-%                        (007--dgrp_single). Each saves
+%                        (005--mirjam_mf-multflies), 'DGRP'
+%                        (007--dgrp_single) or 'CS_single'
+%                        (003--cs_single). Each saves
 %                        under datasets/<dataset>/, so their tables of the
 %                        same id do not collide
 %
@@ -49,7 +50,7 @@ addParameter(opt, 'imfirst', false, @(x) islogical(x) && isscalar(x));
 addParameter(opt, 'overwrite', false, @(x) islogical(x) && isscalar(x));
 addParameter(opt, 'save', 'bouts', @(x) any(strcmp(x, {'bouts', 'both'})));
 addParameter(opt, 'out_dir', '', @(x) ischar(x) || isstring(x));
-addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF', 'DGRP'})));
+addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF', 'DGRP', 'CS_single'})));
 parse(opt, gap_imm, varargin{:});
 
 gap_mob = opt.Results.gap_mob;

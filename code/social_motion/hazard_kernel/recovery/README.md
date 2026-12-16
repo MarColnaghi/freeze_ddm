@@ -28,7 +28,8 @@ analysis, so this is an honest test of the method rather than a toy.
   - `'tau'` — leak TIME-CONSTANT, gain fixed (timescale recovery). Plots
     recovered `tau` vs generative `tau` against the identity line.
   (Optionally calibrates `theta` to the real median.) Saves everything
-  (synthetic datasets + recovered kernels) to `results/`.
+  (synthetic datasets + recovered kernels) to
+  `model_results/social_motion/hazard_kernel/recovery/<dataset>`.
 - **`kernel_temporal_structure.m`** — a *different* question: does the temporal
   structure of `sm` matter? Holds the generative params fixed and varies only
   how the drive is **constructed** — full time-resolved `sm(t)` vs the bout-mean

@@ -48,7 +48,7 @@ for idx_model = 1:length(model_list)
                 axes(ax(i));
 
 
-                 [freezes_quant, mask] = quantilizer_v2(freezes, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+                 [freezes_quant, mask] = quantilizer(freezes, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
 
                 ec = extra;
                 ec.soc_mot_array = extra.soc_mot_array(mask, :);

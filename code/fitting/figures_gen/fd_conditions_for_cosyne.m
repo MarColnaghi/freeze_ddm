@@ -63,7 +63,7 @@ for idx_sm = 1:3
         hold on;
 
         % --- Plotting Logic ---
-        [freezes_quant, ~] = quantilizer_v2(freezes, 'indexed_quantile', ...
+        [freezes_quant, ~] = quantilizer(freezes, 'indexed_quantile', ...
             struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
 
         censored = freezes_quant.durations_s > 10.5;

@@ -1,19 +1,20 @@
+% The signals of one recording: speed and angular size of each surrounding fly, their
+% sums, and the social motion they make (the sum of speed x angular size). Looms are
+% the dashed lines.
 
 clearvars
 
-% Load the table first. We will take advantage of an already existing
-% dataset.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion/clustering', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
+dataset = 'CS';      % the only one with sumspeed_cache and sumangle_cache
+paths = sm_paths('event_locked/visual_aid', dataset);
 
 motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
 speed_cache = importdata(fullfile(paths.cache_path, 'sumspeed_cache.mat'));
 angle_cache = importdata(fullfile(paths.cache_path, 'sumangle_cache.mat'));
 loom_cache = importdata(fullfile(paths.cache_path, 'loom_cache.mat'));
 
-%% 
+%%
 idx_fly = 425;
+sums = struct('speed', speed_cache(idx_fly), 'angle', angle_cache(idx_fly));
 loom_ts = find(diff(loom_cache(idx_fly)) == 1) + 1;
 
 file_pattern = sprintf('*.fly%d*.csv', idx_fly); 
@@ -24,12 +25,13 @@ if ~isempty(file_info)
     actual_filename = file_info(1).name; 
     data = readtable(fullfile(paths.exp_data, actual_filename));
 else
-    warning('No file found for fly %d', idx_fly);
+    error('No file found for fly %d in %s', idx_fly, paths.exp_data);
 end
 
-a = corrcoef(speed_cache(idx_fly), motion_cache(idx_fly));
-b = corrcoef(speed_cache(idx_fly), angle_cache(idx_fly));
-c = corrcoef(angle_cache(idx_fly), motion_cache(idx_fly));
+a = corrcoef(speed_cache(idx_fly), motion_cache(idx_fly), 'Rows', 'complete');
+b = corrcoef(speed_cache(idx_fly), angle_cache(idx_fly), 'Rows', 'complete');
+c = corrcoef(angle_cache(idx_fly), motion_cache(idx_fly), 'Rows', 'complete');
+fprintf('fly %d, correlations: speed-motion %.2f, speed-angle %.2f, angle-motion %.2f\n', idx_fly, a(2), b(2), c(2));
 
 fh = figure('color','w','Position',[100, 100, 950, 1200]);
 tl = tiledlayout(3, 1, 'TileSpacing', 'tight');
@@ -56,7 +58,7 @@ for i = 1:3
         end
         
         % Plot the main fly data (from cache)
-        main_data = eval(sprintf('%s_cache(idx_fly)', current_type)); 
+        main_data = sums.(current_type);
         plot(t, main_data, 'k-', 'LineWidth', 1.2);
         
     else
@@ -74,12 +76,11 @@ for i = 1:3
     
     xline(loom_ts ./ 60, 'k-.', 'LineWidth', 1)
 
-    % Apply formatting
-    x_max = size(speed_cache(idx_fly), 1); % Shared X limit
-    
     apply_generic(gca, 'ylim', y_limits{i}, 'xlim', [300 600], 'font_size', 20, 'tick_length', 0.015, 'line_width', 2);
     ylabel(field_types{i})
 end
 
 linkaxes(ax, 'x');
+xlabel('Time (s)')
 
+export_all(fh, paths, sprintf('sa_ss_sm_fly%d', idx_fly))

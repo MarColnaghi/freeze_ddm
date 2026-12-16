@@ -20,6 +20,7 @@
   input, select, button, textarea { font: inherit; }
   button { border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
   button:hover { border-color: #bbb; }
+  button:disabled { opacity: .35; cursor: default; }
   button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   main { flex: 1; display: flex; min-height: 0; }
   #left { width: clamp(330px, 36vw, 470px); flex-shrink: 0; display: flex; flex-direction: column;
@@ -35,11 +36,12 @@
   #list { flex: 1; overflow: auto; }
   table { width: 100%; border-collapse: collapse; }
   th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 500; color: var(--muted);
-       padding: 4px 8px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
-  td { padding: 3px 8px; border-bottom: 1px solid #f0f0ec; white-space: nowrap; font-variant-numeric: tabular-nums; }
+       padding: 4px 6px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+  td { padding: 3px 6px; border-bottom: 1px solid #f0f0ec; white-space: nowrap; font-variant-numeric: tabular-nums; }
   tr.row { cursor: pointer; }
   tr.row:hover { background: #fafaf8; }
   tr.row.sel { background: var(--sel); }
+  td.jump { color: #B5367A; }
   td.lab { color: var(--accent); max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
   #right { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 14px; overflow: auto; gap: 8px; }
   .w { width: min(900px, 100%); flex-shrink: 0; }
@@ -86,6 +88,7 @@
     <div id="filters">
       <span class="k">outcome</span><div class="chips" id="f-outcome"></div>
       <span class="k">arena</span><div class="chips" id="f-loom"></div>
+      <span class="k">before freeze</span><div class="chips" id="f-jump"></div>
       <span class="k">label</span>
       <select id="f-label"><option value="">all</option><option value="__none">unlabelled</option><option value="__any">labelled</option></select>
       <span class="k">fly</span><input id="f-fly" placeholder="e.g. 12 or 10-50" style="width:140px">
@@ -94,7 +97,7 @@
     </div>
     <div id="count"></div>
     <div id="list"><table><thead><tr>
-      <th data-k="fly">fly</th><th data-k="nloom">loom</th><th data-k="loom">arena</th><th data-k="outcome">outcome</th>
+      <th data-k="fly">fly</th><th data-k="nloom">loom</th><th data-k="loom">arena</th><th data-k="outcome">outcome</th><th data-k="jump_start" title="jump_start: the fly jumped in the bout right before the freeze">jump</th>
       <th data-k="frames_observed">dur (s)</th><th data-k="dist_mm">dist (mm)</th><th data-k="label">label</th>
     </tr></thead><tbody id="rows"></tbody></table></div>
   </section>
@@ -108,6 +111,7 @@
       <button id="b-back" title="one frame back (←)">◀ frame</button>
       <button id="b-fwd" title="one frame forward (→)">frame ▶</button>
       <button id="b-loom" title="loom onset (l)">loom</button>
+      <button id="b-jump" title="last jump before the freeze (u)">jump</button>
       <button id="b-on" title="freeze onset (o)">onset</button>
       <button id="b-ev" title="end of the freeze (e)">end</button>
       <button id="b-next" title="next clip (↓ / j)">next ↓</button>
@@ -121,6 +125,7 @@
 const LABELS = ['contact', 'no contact', 'other fly moves', 'tracking error', 'unclear'];
 const OUTCOMES = ['break', 'contact', 'cap', 'end'];
 const COL = { break: '#66C2A5', contact: '#FC8D62', cap: '#8DA0CB', end: '#B3B3B3' };
+const JUMP_COL = '#B5367A', JUMP_SHOW = 3;   // the JUMP badge is up this many frames either side of a jump
 const LOOM_COL = 'rgba(29,29,27,.16)', FREEZE_COL = 'rgba(47,93,138,.12)';
 let FPS = 60, clips = [], notes = {}, view = [], cur = -1;
 let T = null, C = null;               // trace of the clip shown, the clip itself
@@ -134,7 +139,7 @@ const PC_COL = '#E5B800', PC_HALF = 36;
 // Mirjam's pixel-change polygon: pixels of the 72x72 patch (POLYGON in pixel_change.py)
 const PC_POLY = [[14, 56], [10, 50], [7, 36], [8, 29], [10, 23], [24, 9], [37, 7], [49, 9], [61, 19], [65, 30],
                  [66, 43], [61, 54], [50, 64], [33, 66], [17, 59]];
-const filt = { outcome: new Set(OUTCOMES), loom: new Set() };
+const filt = { outcome: new Set(OUTCOMES), loom: new Set(), jump: new Set([1, 0]) };
 const SETTINGS = ['mode', 'crop', 'speed', 'circle', 'marker', 'pcwin', 'loop', 'auto'];
 const store = JSON.parse(localStorage.getItem('clipviewer2') || '{}');
 for (const k of SETTINGS) if (k in store) $(k)[$(k).type === 'checkbox' ? 'checked' : 'value'] = store[k];
@@ -153,6 +158,7 @@ async function init() {
   looms.forEach(l => filt.loom.add(l));
   chips('f-outcome', OUTCOMES, filt.outcome, o => `<span class="dot" style="background:${COL[o]}"></span>${o}`);
   chips('f-loom', looms, filt.loom, l => l);
+  chips('f-jump', [1, 0], filt.jump, j => j ? 'jump' : 'no jump');
   LABELS.forEach((l, i) => {
     const b = document.createElement('button'); b.textContent = `${i + 1} ${l}`; b.dataset.label = l;
     b.onclick = () => setLabel(l); $('labels').appendChild(b);
@@ -193,7 +199,7 @@ function render() {
   const keep = clips[view[cur]]?.id;
   view = clips.map((c, i) => i).filter(i => {
     const c = clips[i], l = notes[c.id]?.label || '';
-    if (!filt.outcome.has(c.outcome) || !filt.loom.has(c.loom)) return false;
+    if (!filt.outcome.has(c.outcome) || !filt.loom.has(c.loom) || !filt.jump.has(c.jump_start)) return false;
     if (lab === '__none' && l) return false;
     if (lab === '__any' && !l) return false;
     if (lab && !lab.startsWith('__') && l !== lab) return false;
@@ -213,6 +219,7 @@ function render() {
     const c = clips[i], n = notes[c.id];
     return `<tr class="row${k === cur ? ' sel' : ''}" data-k="${k}"><td>${c.fly}</td><td>${c.nloom}</td><td>${c.loom}</td>` +
       `<td><span class="dot" style="background:${COL[c.outcome]}"></span>${c.outcome}</td>` +
+      `<td class="jump">${c.jump_start ? 'jump' : ''}</td>` +
       `<td>${(c.frames_observed / FPS).toFixed(2)}</td><td>${c.dist_mm == null ? '' : c.dist_mm.toFixed(1)}</td>` +
       `<td class="lab" title="${esc(n?.note || '')}">${esc(n?.label || '')}${n?.note ? ' ✎' : ''}</td></tr>`;
   }).join('');
@@ -282,11 +289,15 @@ function showMeta(c, t) {
     `<b>fly ${c.fly}</b><span>loom ${c.nloom} · ${c.loom}</span>` +
     `<span><span class="dot" style="background:${COL[c.outcome]}"></span><b>${c.outcome}</b></span>` +
     (t ? `<span>freeze onset ${fmt(secs(t.freeze_on))} s after the loom</span>` : '') +
+    (c.jump_start ? `<span style="color:${JUMP_COL}"><b>jump</b>` +
+      (t ? ` ${((t.freeze_on - t.jump_last) / FPS).toFixed(2)} s before the freeze${t.jump_last < 0 ? ' (before the clip)' : ''}` : '') +
+      `</span>` : '<span>no jump before the freeze</span>') +
     `<span>freeze ${(c.frames_observed / FPS).toFixed(2)} s observed` +
     (c.frames_full !== c.frames_observed ? ` (${(c.frames_full / FPS).toFixed(2)} s uncut)` : '') + `</span>` +
     `<span>nearest fly at the end ${c.dist_mm == null ? '–' : c.dist_mm.toFixed(1) + ' mm'}</span>` +
     `<span>rows ${c.onset_row}–${c.end_row}</span>` +
     `<span style="flex-basis:100%;font-size:11px">${esc(c.video_id)}</span>`;
+  $('b-jump').disabled = !(t && t.jump_last != null && t.jump_last >= 0);
   document.querySelectorAll('#labels button').forEach(b => b.classList.toggle('on', n?.label === b.dataset.label));
   $('note').value = n?.note || '';
 }
@@ -393,6 +404,12 @@ function draw() {
     ctx.fillStyle = badge[1]; ctx.fillRect(10 * dpr, 10 * dpr, tw + 14 * dpr, 22 * dpr);
     ctx.fillStyle = '#fff'; ctx.fillText(badge[0], 17 * dpr, 26 * dpr);
   }
+  if (T.jumps.some(j => Math.abs(frame - j) <= JUMP_SHOW)) {   // under the other badge, they can overlap
+    ctx.font = `600 ${13 * dpr}px -apple-system, sans-serif`;
+    const tw = ctx.measureText('JUMP').width;
+    ctx.fillStyle = JUMP_COL; ctx.fillRect(10 * dpr, 36 * dpr, tw + 14 * dpr, 22 * dpr);
+    ctx.fillStyle = '#fff'; ctx.fillText('JUMP', 17 * dpr, 52 * dpr);
+  }
   // time from the loom
   ctx.font = `${12 * dpr}px -apple-system, sans-serif`; ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(W - 92 * dpr, 10 * dpr, 82 * dpr, 20 * dpr);
@@ -455,8 +472,9 @@ function buildPlotBg() {
     c.fillText(Math.round(p.max), PL.l - 6, p.y + 9); c.fillText('0', PL.l - 6, p.y + p.h);
     c.save(); c.translate(11, p.y + p.h / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillText(p.label, 0, 0); c.restore();
   }
-  // markers: freeze onset, end
+  // markers: jumps, freeze onset, end
   const vline = (f, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(g.x(f), g.yBar); c.lineTo(g.x(f), g.y2 + PL.h2); c.stroke(); };
+  T.jumps.forEach(j => vline(j, JUMP_COL, 1.5));
   vline(clampF(T.freeze_on), '#2f5d8a', 1.5);
   vline(clampF(T.event), COL[C.outcome], 2.5);
   // time axis, s from the loom
@@ -505,6 +523,7 @@ $('b-play').onclick = toggle;
 $('b-back').onclick = () => seekFrame(frame - 1);
 $('b-fwd').onclick = () => seekFrame(frame + 1);
 $('b-loom').onclick = () => seekFrame(T.loom_on);
+$('b-jump').onclick = () => seekFrame(T.jump_last);
 $('b-on').onclick = () => seekFrame(T.freeze_on);
 $('b-ev').onclick = () => seekFrame(T.event);
 $('b-prev').onclick = () => select(cur - 1);
@@ -540,6 +559,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'ArrowUp' || k === 'k') select(cur - 1);
   else if (k === 'ArrowDown' || k === 'j') select(cur + 1);
   else if (k === 'l' && T) seekFrame(T.loom_on);
+  else if (k === 'u' && !$('b-jump').disabled) seekFrame(T.jump_last);
   else if (k === 'o' && T) seekFrame(T.freeze_on);
   else if (k === 'e' && T) seekFrame(T.event);
   else if (k === 'r') { vid.currentTime = 0; vid.play(); }

@@ -22,7 +22,7 @@ clearvars; clc;
 % ── paths to the simulator + generator ───────────────────────────────────────
 here     = fileparts(mfilename('fullpath'));                 % .../visual_aid
 hk       = fileparts(here);                                  % .../hazard_kernel
-code_dir = fileparts(fileparts(fileparts(hk)));              % .../code
+code_dir = fileparts(fileparts(hk));              % .../code
 addpath(fullfile(hk, 'recovery'));                           % generate_accumulator_dataset
 addpath(fullfile(code_dir, 'sims', 'simulators'));           % sim_leaky_accumulator
 
@@ -59,14 +59,11 @@ P.seed    = 1;
 P.lambda  = 0; if ~isinf(tau_gen), P.lambda = 1/tau_gen; end
 
 % ── load real bouts + motion cache (template for the generator) ──────────────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel/visual_aid','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,  'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-bl_t  = data_parser_new(bouts, 'type','immobility','period','loom','window','le','nloom',2:20,'min_dur',trunc_point);
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+% No contact censoring: the real freezes only lend their onsets and their social motion
+[bl_t, paths] = load_sm_freezes('folder', 'hazard_kernel/visual_aid', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', 0);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
 nB = height(bl_t);
 fprintf('Template: %d real freezes.\n', nB);
 
@@ -253,13 +250,10 @@ axA.Toolbar.Visible='off'; axB.Toolbar.Visible='off'; axC.Toolbar.Visible='off';
 
 % ── save ─────────────────────────────────────────────────────────────────────
 if save_out
-    outdir = fileparts(mfilename('fullpath'));
     gtag = ternstr(isinf(tau_gen), 'flat', sprintf('tau%.2f', tau_gen));
-    fn = fullfile(outdir, sprintf('kernel_recovery_ddm_%s_%s%s.png', grid_anchor, gtag, tern(~smoothness,'_nosmooth','')));
-    exportgraphics(fh, fn, 'Resolution', 240);
-    [~, base] = fileparts(fn);
-    exporter(fh, paths, [base '.pdf']);   % vector PDF -> paths.fig (repo convention)
-    fprintf('\nSaved: %s\n       %s\n', fn, fullfile(paths.fig, [base '.pdf']));
+    name = sprintf('kernel_recovery_ddm_%s_%s%s', grid_anchor, gtag, tern(~smoothness,'_nosmooth',''));
+    export_all(fh, paths, name)
+    fprintf('\nSaved %s to %s\n', name, paths.fig);
 end
 
 % ════════════════════════════════════════════════════════════════════════

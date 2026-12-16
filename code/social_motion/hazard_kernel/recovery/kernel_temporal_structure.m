@@ -63,21 +63,13 @@ opts = struct('fps',fps, 'kernel_past_s', 3, 'kernel_future_s', 2, 'dt_frames', 
     'do_plot', true, 'do_stage2', false, 'do_unpen', true, 'use_penalty', true, 'anchor_zero', false);
 
 % ── load real bouts + motion cache (same pipeline as hazard_kernel_sm.m) ────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder','social_motion/hazard_kernel','bouts_id',id_code,'imfirst',false);
-bouts = importdata(fullfile(paths.dataset,  'bouts.mat'));
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+% No contact censoring: the real freezes only lend their onsets and their social motion
+[bl_t, paths] = load_sm_freezes('folder', 'hazard_kernel/recovery', 'dataset', dataset, ...
+    'min_dur', P.trunc_point, 'contact_threshold', 0);
 motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-bl_t  = data_parser_new(bouts, 'type','immobility', 'period','loom', 'window','le', ...
-        'nloom', 2:20, 'min_dur', P.trunc_point);
 
-if ismember('durations', bl_t.Properties.VariableNames)
-    real_dur = double(bl_t.durations);
-else
-    real_dur = double(bl_t.ends - bl_t.onsets);
-end
+real_dur = double(bl_t.duration_raw);   % the whole freeze, durations stops at the end of the loom cycle
 
 real_med  = median(real_dur);
 fprintf('Template: %d real freezes, median %.0f fr (%.2f s)\n', height(bl_t), real_med, real_med/fps);
@@ -124,7 +116,7 @@ end
 cmap = lines(nC);
 kmax = max(arrayfun(@(c) max(abs(R(c).res.kernel)), 1:nC));   % data-driven y-limit
 yl   = 1.15 * kmax * [-1 1];
-figure('Color','w','Position',[80 80 860 480]); hold on
+fh1 = figure('Color','w','Position',[80 80 860 480]); hold on
 patch([0 opts.kernel_future_s opts.kernel_future_s 0], [yl(1) yl(1) yl(2) yl(2)], ...
       [0.92 0.92 0.92], 'EdgeColor','none');          % acausal control region (tau>0)
 text(opts.kernel_future_s/2, 0.95*yl(2), 'acausal (future)', 'HorizontalAlignment','center', 'FontSize',9)
@@ -139,7 +131,7 @@ title('Kernel by drive construction (raw \beta, native units; flat & symmetric =
 legend(hh, conditions, 'Location','northwest', 'box','off')
 
 % ── Figure 2: acausal/causal weight ratio (the discriminator) ───────────────
-figure('Color','w','Position',[80 80 480 420]); hold on
+fh2 = figure('Color','w','Position',[80 80 480 420]); hold on
 bar(1:nC, [R.acaus_ratio], 0.6, 'FaceColor',[0.4 0.6 0.85], 'EdgeColor','none')
 yline(1, 'r--', 'level-only (\approx symmetric)')
 set(gca,'XTick',1:nC,'XTickLabel',conditions)
@@ -151,7 +143,7 @@ title('Temporal-structure test: low = causal/time-resolved, \approx1 = level-onl
 % post-escape rise in the acausal/future region) rather than fit/edge artifacts:
 % if the kernel and eta_exc rise together at the same lags, the feature is real.
 if do_eta_overlay
-    figure('Color','w','Position',[80 80 460*nC 420]);
+    fh3 = figure('Color','w','Position',[80 80 460*nC 420]);
     for c = 1:nC
         t = R(c).res.t_rel; k = R(c).res.kernel; ee = R(c).res.eta_exc;
         subplot(1,nC,c); hold on
@@ -172,10 +164,13 @@ end
 % ── save ─────────────────────────────────────────────────────────────────────
 if save_out
     stamp  = datestr(now, 'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = fullfile(here, 'results');
-    if ~exist(outdir, 'dir'), mkdir(outdir); end
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
     save(fullfile(outdir, ['kernel_temporal_structure_' stamp '.mat']), ...
         'R', 'conditions', 'P', 'tau_gen', 'tau_ac', 'opts', 'real_med', 'sd_ref', '-v7.3');
+    export_all(fh1, paths, ['temporal_structure_kernels_' stamp])
+    export_all(fh2, paths, ['temporal_structure_ratio_' stamp])
+    if do_eta_overlay, export_all(fh3, paths, ['temporal_structure_eta_' stamp]), end
     fprintf('\nSaved temporal-structure comparison to %s (stamp %s)\n', outdir, stamp);
 end
 

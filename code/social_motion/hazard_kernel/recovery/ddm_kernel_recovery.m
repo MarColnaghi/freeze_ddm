@@ -17,7 +17,7 @@ clearvars; clc;
 % Sweeps the social gain BETA (include 0 for the null: sm does not drive the
 % accumulator, so every kernel must collapse to ~0).
 %
-% Reuses, unchanged: generate_accumulator_dataset (DDM) -> build_hazard_design
+% Reuses, unchanged: generate_accumulator_dataset (DDM) -> build_recovery_design
 % (person-period design) -> fit_kernels_sparse (the estimator used on real data,
 % same code path as hazard_kernel_sparse.m).
 % ════════════════════════════════════════════════════════════════════════
@@ -92,15 +92,11 @@ opts = struct('nb_kernel',12, 'nb_acausal',0, 'bump_width',1.25, 'nb_baseline',6
 % ── load real bouts as TEMPLATE + motion cache ──────────────────────────────
 % Only .fly/.onsets are used generatively (durations are re-simulated); the real
 % sm supplies the drive, so regressor autocorrelation matches the real analysis.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,  'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds   = define_thresholds;
-bouts        = bouts_formatting(bouts, thresholds);
-bl_t = data_parser_new(bouts,'type','immobility','period','loom','window','le', ...
-        'nloom',2:20,'min_dur',trunc_point);
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+% No contact censoring: the real freezes only lend their onsets and their social motion
+[bl_t, paths] = load_sm_freezes('folder', 'hazard_kernel/recovery', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', 0);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
 nB = height(bl_t);
 fprintf('Template: %d real freezes.\n', nB);
 
@@ -155,7 +151,7 @@ for m = 1:numel(beta_list)
         continue
     end
 
-    [S, yev, tinf, mov, slo, gid] = build_hazard_design(bl, motion_cache, cfg);
+    [S, yev, tinf, mov, slo, gid] = build_recovery_design(bl, motion_cache, cfg);
     res = fit_kernels_sparse(S, yev, tinf, mov, slo, gid, lag_fr, fps, opts);
 
     rU = shape_fit(res.kernel_U, gt, caus);
@@ -201,7 +197,7 @@ end
 
 % ── figure: the weighted basis components b_j*B(:,j) that sum to A and B ────
 % Works standalone off any saved run, so graphics can be tweaked without refitting:
-%   plot_kernel_components('results/ddm_kernel_recovery_<stamp>.mat')
+%   plot_kernel_components(fullfile(paths.results, 'ddm_kernel_recovery_<stamp>.mat'))
 fh_cmp = plot_kernel_components(R, opts, lag_fr, fps, beta_list);
 end
 
@@ -222,17 +218,17 @@ end
 
 if save_out
     stamp  = datestr(now,'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = fullfile(here,'results');
-    if ~exist(outdir,'dir'), mkdir(outdir); end
-    exportgraphics(fh_dur, fullfile(outdir, ['ddm_recovery_durations_' stamp '.png']), 'Resolution',200);
-    exportgraphics(fh_sm,  fullfile(outdir, ['ddm_recovery_smalign_'   stamp '.png']), 'Resolution',200);
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
+    export_all(fh_dur, paths, ['ddm_recovery_durations_' stamp])
+    export_all(fh_sm,  paths, ['ddm_recovery_smalign_'   stamp])
     if do_fit    % no kernels to save when only the generator diagnostics were drawn
         save(fullfile(outdir, ['ddm_kernel_recovery_' stamp '.mat']), ...
             'R','P','beta_list','tau_gen','opts','cfg','lag_fr','gt','bl_all','-v7.3');
-        exportgraphics(fh, fullfile(outdir, ['ddm_kernel_recovery_' stamp '.png']), 'Resolution',200);
-        exportgraphics(fh_cmp, fullfile(outdir, ['ddm_recovery_components_' stamp '.png']), 'Resolution',200);
+        export_all(fh, paths, ['ddm_kernel_recovery_' stamp])
+        export_all(fh_cmp, paths, ['ddm_recovery_components_' stamp])
         if ~isempty(fh_base)
-            exportgraphics(fh_base, fullfile(outdir, ['ddm_recovery_baseline_' stamp '.png']), 'Resolution',200);
+            export_all(fh_base, paths, ['ddm_recovery_baseline_' stamp])
         end
     end
     fprintf('\nSaved to %s (stamp %s)\n', outdir, stamp);

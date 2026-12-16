@@ -20,6 +20,7 @@
 % that changes nothing (no memory), for the mixture it shifts h by 4/60 s.
 
 rng(3)
+log_x = true;              % log time axis, saved with _logx
 fps = 60; min_dur = 4; cap = 630;
 n = 5000;                  % bouts per column
 n_fly = 500;               % for the fly bootstrap of the density bars
@@ -47,13 +48,13 @@ B = table(d, contact | at_cap, contact, at_cap, randi(n_fly, 3 * n, 1), scenario
 names = {sprintf('exponential, %.1f/s', lambda), ...
          sprintf('same + contacts at %.1f/s', lambda_c), ...
          sprintf('mixture %.0f%% %g/s + %g/s', 100 * p_fast, f_fast, f_slow)};
-fh = fd_km_density('bouts', B, 'param', 'scenario', 'split_by', '', 'col_names', names, 'export', false);
+fh = fd_km_density('bouts', B, 'param', 'scenario', 'split_by', '', 'col_names', names, 'log_x', log_x, 'export', false);
 
 % True hazard on the hazard row, the log-scale axes, left to right
 ax_h = findobj(fh, 'Type', 'axes', 'YScale', 'log');
 [~, order] = sort(arrayfun(@(a) a.Position(1), ax_h));
 ax_h = ax_h(order);
-t = linspace(min_dur / fps, cap / fps, 400);
+t = logspace(log10(min_dur / fps), log10(cap / fps), 400);
 s = t - min_dur / fps;
 h_mix = (p_fast * f_fast * exp(-f_fast * s) + (1 - p_fast) * f_slow * exp(-f_slow * s)) ./ ...
         (p_fast * exp(-f_fast * s) + (1 - p_fast) * exp(-f_slow * s));
@@ -64,9 +65,11 @@ plot(ax_h(3), t, h_mix, 'k--', 'LineWidth', 1.5);
 paths_out = path_generator('folder', 'experimental_vars/freeze_durations', 'bouts_id', 'imm3_mob3_pc4', 'imfirst', false);
 out_dir = fullfile(paths_out.fig, 'fd_km_density');
 if ~exist(out_dir, 'dir'), mkdir(out_dir); end
-exportgraphics(fh, fullfile(out_dir, 'demo_exponential_hazard.png'), 'Resolution', 200);
-exportgraphics(fh, fullfile(out_dir, 'demo_exponential_hazard.pdf'), 'ContentType', 'vector');
-fprintf('saved %s\n', fullfile(out_dir, 'demo_exponential_hazard'));
+fig_name = 'demo_exponential_hazard';
+if log_x, fig_name = [fig_name '_logx']; end
+exportgraphics(fh, fullfile(out_dir, [fig_name '.png']), 'Resolution', 200);
+exportgraphics(fh, fullfile(out_dir, [fig_name '.pdf']), 'ContentType', 'vector');
+fprintf('saved %s\n', fullfile(out_dir, fig_name));
 
 function T = mix_draw(n, p, f1, f2)
 % n draws of a mixture of two exponentials, rates f1 (weight p) and f2

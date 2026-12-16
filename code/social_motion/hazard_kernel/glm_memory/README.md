@@ -40,4 +40,4 @@ Queued (separate scripts, reuse the engine + same folds):
 - `sm` is globally z-scored; missing → baseline (0); filters run on the *full*
   fly trace so memory has equilibrated by freeze onset and integrates pre-freeze history.
 - Right-censored bouts (collision) contribute at-risk intervals but no event.
-- Results/figures save to `paths.dataset` as `glm_memory_timescale_<stamp>.{mat,png}`.
+- Saved as `glm_memory_timescale_<stamp>`: the fit in `paths.results`, the figure in `paths.fig`.

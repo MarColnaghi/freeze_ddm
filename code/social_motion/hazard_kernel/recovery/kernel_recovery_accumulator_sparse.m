@@ -8,7 +8,7 @@ clearvars; close all; clc;
 %       x(k+1) = x(k)(1 - λΔt) + (μ0 + β·sm(k))Δt + σ√Δt·randn,   λ = 1/τ
 %       un-freeze = first k with x ≥ θ.
 % We sweep the generative leak time-constant τ, run the SAME sparse-exponential
-% estimator used on real data (build_hazard_design → fit_kernels_sparse), and ask
+% estimator used on real data (build_recovery_design → fit_kernels_sparse), and ask
 % whether the recovered kernel is exponential with the RIGHT τ. Unlike the
 % kernel-level control (simulate_hazard_bouts), the bound + diffusion noise +
 % first-passage make the τ→kernel mapping only approximate — so recovering τ here
@@ -20,7 +20,7 @@ clearvars; close all; clc;
 
 here     = fileparts(mfilename('fullpath'));
 code_dir = fileparts(fileparts(fileparts(here)));           % .../code
-addpath(here);                                              % fit_kernels_sparse, build_hazard_design, generate_accumulator_dataset
+addpath(here);                                              % fit_kernels_sparse, build_recovery_design, generate_accumulator_dataset
 addpath(fullfile(code_dir, 'sims', 'simulators'));          % sim_leaky_accumulator
 
 fps = 60;
@@ -46,14 +46,11 @@ P.seed        = 24200;
 tau_list = [Inf 2.0 1.0 0.5 0.25];
 
 % ── load real bouts + motion cache (same pipeline as hazard_kernel_sparse.m) ──
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,  'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-bl_t  = data_parser_new(bouts, 'type','immobility','period','loom','window','le','nloom',2:20,'min_dur',trunc_point);
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+% No contact censoring: the real freezes only lend their onsets and their social motion
+[bl_t, paths] = load_sm_freezes('folder', 'hazard_kernel/recovery', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', 0);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
 nB = height(bl_t);
 fprintf('Template: %d real freezes.\n', nB);
 
@@ -97,7 +94,7 @@ for m = 1:nT
     Pm.seed = P.seed + m*777;
 
     bl = generate_accumulator_dataset(bl_t, sm_in, Pm);
-    [S,yev,tinf,mov,slo,gid] = build_hazard_design(bl, motion_cache, cfg);
+    [S,yev,tinf,mov,slo,gid] = build_recovery_design(bl, motion_cache, cfg);
     Rk = fit_kernels_sparse(S, yev, tinf, mov, slo, gid, lag_fr, fps, opts);
 
     kernels(:,m) = Rk.kernel_B;
@@ -118,7 +115,7 @@ end
 % artifact (sm autocorrelation leaking in), not a causal social-motion effect.
 Pm0 = P;  Pm0.beta = 0;  Pm0.lambda = 0;  Pm0.seed = P.seed + 99;
 bl0 = generate_accumulator_dataset(bl_t, sm_in, Pm0);
-[S0,y0,ti0,mv0,sl0,g0] = build_hazard_design(bl0, motion_cache, cfg);
+[S0,y0,ti0,mv0,sl0,g0] = build_recovery_design(bl0, motion_cache, cfg);
 R0 = fit_kernels_sparse(S0, y0, ti0, mv0, sl0, g0, lag_fr, fps, opts);
 signal_peak = max(abs(kernels(:)), [], 'omitnan');
 fprintf('\n── β=0 null (social motion causally irrelevant) ──\n');
@@ -171,15 +168,15 @@ legend({'identity','\taû exponential fit (B)','\tau_{com} (B)'}, 'Location','n
 % ── persist ───────────────────────────────────────────────────────────────
 if save_out
     stamp  = datestr(now, 'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = fullfile(here, 'results');
-    if ~exist(outdir,'dir'), mkdir(outdir); end
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
     try
         save(fullfile(outdir, ['recovery_accum_sparse_' stamp '.mat']), ...
             'tau_list','gen_tau','rec_tauhat','rec_taucom','R2','nev','kernels', ...
             'lag_s','P','opts','kernel_past_s','kernel0_B', '-v7.3');
-        exportgraphics(fh1, fullfile(outdir, ['recovery_accum_kernels_'  stamp '.png']), 'Resolution',180);
-        exportgraphics(fh2, fullfile(outdir, ['recovery_accum_tau_'      stamp '.png']), 'Resolution',180);
-        exportgraphics(fh3, fullfile(outdir, ['recovery_accum_baseline_' stamp '.png']), 'Resolution',180);
+        export_all(fh1, paths, ['recovery_accum_kernels_'  stamp])
+        export_all(fh2, paths, ['recovery_accum_tau_'      stamp])
+        export_all(fh3, paths, ['recovery_accum_baseline_' stamp])
         fprintf('\nSaved accumulator-recovery results + figures to %s (stamp %s)\n', outdir, stamp);
     catch ME
         warning('save_out failed: %s', ME.message);

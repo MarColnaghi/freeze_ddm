@@ -5,7 +5,7 @@ function out = load_prefreeze_sm(varargin)
 %   out = load_prefreeze_sm()                uses the defaults below
 %   out = load_prefreeze_sm('name', value)   overrides individual options
 %
-% The freezes are those of loom_evoked_freezes, the same selection as
+% The freezes are those of load_sm_freezes (loom_evoked_freezes), the same selection as
 % fd_distr_withparam and the event_locked scripts: immobility bouts of at least
 % min_dur frames whose onset falls in the loom-evoked window of define_thresholds,
 % flies that freeze a lot at baseline excluded, contact-censored. A freeze is cut
@@ -49,29 +49,10 @@ addParameter(opt, 'mask_contact', false);
 parse(opt, varargin{:});
 o = opt.Results;
 
-% Load the table
-id_code = 'imm3_mob3_pc4';
-paths = path_generator('folder', 'social_motion/clustering', 'bouts_id', id_code, ...
-    'imfirst', false, 'dataset', o.dataset);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-
-if isempty(o.le_window)
-    thresholds = define_thresholds('min_dur', o.min_dur);
-else
-    w = o.le_window;
-    thresholds = define_thresholds('min_dur', o.min_dur, ...
-        'le_window', struct('le_window_sl', w, 'le_window_fl', w));
-end
-bouts = bouts_formatting(bouts, thresholds);
-
 % Loom-evoked freezes, contact-censored
-bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', o.already_frozen, 'nloom', o.nloom, ...
-    'min_dur', thresholds.min_dur, 'contact_threshold', o.contact_threshold);
-
-n = height(bouts_proc);
-fprintf(['load_prefreeze_sm: %d loom-evoked freezes (%s), at least %d frames, contact threshold %g: ' ...
-    '%.1f%% cut by a contact, %.1f%% by the end of the loom cycle\n'], n, o.dataset, thresholds.min_dur, ...
-    o.contact_threshold, 100 * mean(bouts_proc.censored_contacts), 100 * mean(bouts_proc.censored_loom));
+[bouts_proc, paths, ~, thresholds] = load_sm_freezes('folder', 'clustering', 'dataset', o.dataset, ...
+    'le_window', o.le_window, 'already_frozen', o.already_frozen, 'nloom', o.nloom, ...
+    'min_dur', o.min_dur, 'contact_threshold', o.contact_threshold);
 
 % Social motion from the onset, whatever happens to the freeze
 inizio = o.window(1);

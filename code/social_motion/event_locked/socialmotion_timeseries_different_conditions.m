@@ -1,47 +1,22 @@
+% Social motion during the loom-evoked freezes, by quartile of its mean over the
+% freeze (heatmap and mean), by duration of the freeze, and the angular size before
+% the break by quartile, with and without the freezes that are touched. Freezes cut
+% by a contact are left out.
+
 clearvars
 
-% Load the table first. We will take advantage of an already existing
-% dataset.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+dataset   = 'CS';    % needs sumangle_cache, which only CS has
+threshold = 70;      % px, contact
 
-% Here you can change the window of loom-evoked
-thresholds = define_thresholds;
-% thresholds = define_thresholds;
+[bouts_proc, paths] = load_sm_freezes('folder', 'event_locked', 'dataset', dataset, 'contact_threshold', threshold);
+bouts_proc = bouts_proc(~bouts_proc.censored_contacts, :);
 
-bouts = bouts_formatting(bouts, thresholds);
-
-% Process the data: set thresholds for sm, fs and ln. Set minimum duration.
-bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 30);
-threshold = 70;
-[bouts_proc, contact_mask, is_below_threshold] = impose_contact_threshold(bouts_proc, 'threshold', threshold);
-censoring = bouts_proc.durations < 630;
-bouts_no_contacts = bouts_proc(~contact_mask & censoring, :);
-bouts_with_contacts = bouts_proc(contact_mask & censoring, :);
-
-%%
-
-inizio = 0;
 fine = 630;
+sm_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'norm_factor', 10, 'cache', 'motion_cache', 'window', [0 fine]);
 
-sm_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'norm_factor', 10, 'cache', 'motion_cache','window', [0 630]);
-angle_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'norm_factor', 2, 'cache', 'sumangle_cache','window', [0 630]);
-
-angle_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'norm_factor', 2, 'cache', 'sumangle_cache');
-angle_freeze = angle_freeze(:, 1:631);
-
-sm_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'norm_factor', 10, 'cache', 'motion_cache');
-sm_freeze = sm_freeze(:, 1:631);
-
-% sm_ili = sm_ili .* ~is_below_threshold;
-
-bouts_proc = bouts_proc(~contact_mask, :);
-sm_ili = sm_ili(~contact_mask, :);
-angle_ili = angle_ili(~contact_mask, :);
-sm_freeze = sm_freeze(~contact_mask, :);
-angle_freeze = angle_freeze(~contact_mask, :);
+% The same signal up to the end of the freeze, NaN after it
+sm_freeze = sm_ili;
+sm_freeze((0:fine) >= bouts_proc.durations) = NaN;
 
 n_quantiles = 4;
 total_size = nan(n_quantiles, 1);
@@ -49,7 +24,7 @@ total_size = nan(n_quantiles, 1);
 for idx_quantiles_sm = 1:n_quantiles
     
     % 1. Data extraction
-    [~, mask] = quantilizer_v2(bouts_proc, 'total_quantiles', ...
+    [~, mask] = quantilizer(bouts_proc, 'total_quantiles', ...
         struct('sm', 4, 'fs', 1), 'indexed_quantile', ...
         struct('fs', 1, 'sm', idx_quantiles_sm));
 
@@ -112,7 +87,7 @@ hold on
 for idx_quantiles_sm = 1:n_quantiles
     
     % 1. Data extraction
-    [~, mask] = quantilizer_v2(bouts_proc, 'total_quantiles', ...
+    [~, mask] = quantilizer(bouts_proc, 'total_quantiles', ...
         struct('sm', 4, 'fs', 1), 'indexed_quantile', ...
         struct('ls', 0, 'fs', 1, 'sm', idx_quantiles_sm));
     
@@ -158,8 +133,7 @@ linkaxes([ax_distr(:)], 'x')
 xlim([0 630]);
 xticklabels({'0', '2', '4', '6', '8', '10'});
 
-exporter(fh, paths, 'clusters_by_sm_quantiles.pdf')
-exporter(fh, paths, 'clusters_by_sm_quantiles.png')
+export_all(fh, paths, 'clusters_by_sm_quantiles')
 
 
 increment = 60;
@@ -188,8 +162,7 @@ for idx_window = 1:numel(lags)
         'FontSize', 10, 'Color', 'w', 'FontWeight', 'bold');
 end
 
-exporter(fh, paths, 'clusters_by_sm_quantiles_nocolor.pdf')
-exporter(fh, paths, 'clusters_by_sm_quantiles_nocolor.png')
+export_all(fh, paths, 'clusters_by_sm_quantiles_nocolor')
 
 %%
 
@@ -210,7 +183,7 @@ for idx_window = 1:numel(lags)
     duration_mask = bouts_proc.durations > curr_lag & bouts_proc.durations <= curr_lag + increment;
     sm_freeze_only = sm_freeze(duration_mask, :);
 
-    plot(x, mean(sm_freeze_only, 'omitnan'), 'Color', col.pca(idx_window, :), 'LineWidth', 2)
+    plot(0:fine, mean(sm_freeze_only, 1, 'omitnan'), 'Color', col.pca(idx_window, :), 'LineWidth', 2)
 
     % Draw the rectangle for this specific window
     fill([curr_lag, curr_lag + increment, curr_lag + increment, curr_lag], [y_top, y_top, y_bot, y_bot], ...
@@ -226,25 +199,19 @@ set(ax ,'Layer', 'Top')
 ylabel('Social Motion')
 %,
 
-exporter(fh, paths, sprintf('clusters_by_breaktime_%d.pdf', threshold))
-exporter(fh, paths, sprintf('clusters_by_breaktime_%d.png', threshold))
+export_all(fh, paths, sprintf('clusters_by_breaktime_%d', threshold))
 
-%%
-% Process the data: set thresholds for sm, fs and ln. Set minimum duration.
+%% Angular size before the break, without and with the contact threshold
 
 fh = figure('color','w','Position', [100, 100, 700, 300]);
 t = tiledlayout(1, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
 
-for idx_threshold = [0, 70]
+for idx_threshold = [0, threshold]
 
-    bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 30);
-    threshold = idx_threshold;
-    [bouts_proc, contact_mask] = impose_contact_threshold(bouts_proc, 'threshold', threshold);
-    censoring = bouts_proc.durations < 630;
+    bouts_proc = load_sm_freezes('folder', 'event_locked', 'dataset', dataset, 'contact_threshold', idx_threshold);
+    bouts_proc = bouts_proc(~bouts_proc.is_censored, :);
 
     sm_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'norm_factor', 1, 'cache', 'sumangle_cache', 'align', 'offset');
-    bouts_proc = bouts_proc(~contact_mask & censoring, :);
-    sm_ili = sm_ili(~contact_mask & censoring, :);
 
     col = cmapper();
 
@@ -256,7 +223,7 @@ for idx_threshold = [0, 70]
     for idx_quantiles_sm = 1:4
 
         % 1. Data extraction
-        [~, mask] = quantilizer_v2(bouts_proc, 'total_quantiles', ...
+        [~, mask] = quantilizer(bouts_proc, 'total_quantiles', ...
             struct('sm', 4, 'fs', 1), 'indexed_quantile', ...
             struct('fs', 1, 'sm', idx_quantiles_sm));
 
@@ -300,5 +267,4 @@ for idx_threshold = [0, 70]
     xlabel('Time (frames)');
 end
 
-exporter(fh, paths, 'clusters_by_sm_angle_offset_aligned.pdf')
-exporter(fh, paths, 'clusters_by_sm_angle_offset_aligned.png')
+export_all(fh, paths, 'clusters_by_sm_angle_offset_aligned')

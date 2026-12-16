@@ -7,8 +7,8 @@ function [fh_dur, fh_sm] = plot_generator_diagnostics(bl_all, bl_t, motion_cache
 %   bl_all : {nBeta x 1} cell of SYNTHETIC bout tables from
 %            generate_accumulator_dataset (needs .fly .onsets .dur_frames
 %            .is_censored), one per entry of beta_list.
-%   bl_t   : the REAL template table (uses .durations as the reference).
-%   cfg    : the build_hazard_design config (uses .fps .lag_fr .sm_mu .sm_sd).
+%   bl_t   : the REAL template table (uses .duration_raw as the reference).
+%   cfg    : the build_recovery_design config (uses .fps .lag_fr .sm_mu .sm_sd).
 %   P      : the generator struct (uses .mu0 .theta .n_aug for annotation).
 %
 % FIGURE 1 (fh_dur) — simulated freeze-duration distribution per beta, against the
@@ -42,7 +42,7 @@ function [fh_dur, fh_sm] = plot_generator_diagnostics(bl_all, bl_t, motion_cache
     % ════════════════════════════════════════════════════════════════════════
     % FIGURE 1 — duration distributions
     % ════════════════════════════════════════════════════════════════════════
-    real_s = double(bl_t.durations) / fps;
+    real_s = double(bl_t.duration_raw) / fps;
     all_s  = real_s;
     for m = 1:nBeta, all_s = [all_s; bl_all{m}.dur_frames / fps]; end %#ok<AGROW>
     xmax   = prctile(all_s, 99);

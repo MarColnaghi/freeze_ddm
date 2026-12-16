@@ -1,4 +1,4 @@
-paths_out = path_generator('folder', 'spatial/trajectories', 'dataset', 'LC11');
+paths_out = path_generator('folder', 'spatial/trajectories', 'dataset', 'CS');
 if ~isfolder(paths_out.fig), mkdir(paths_out.fig); end
 
 % The position cache holds every fly and takes ~6 s to load, so it is loaded

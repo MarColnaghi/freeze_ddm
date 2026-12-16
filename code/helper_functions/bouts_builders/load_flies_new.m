@@ -5,7 +5,7 @@ opt = inputParser;
 addParameter(opt, 'save', 'both');
 addParameter(opt, 'paths', '');
 addParameter(opt, 'imfirst', false);
-addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF', 'DGRP'})));
+addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF', 'DGRP', 'CS_single'})));
 
 parse(opt, varargin{:});
 
@@ -93,6 +93,12 @@ parse(opt, varargin{:});
 %   recording           recording ID, shared by the flies filmed together
 %                       (same source, rig, camera and time stamp)
 %
+% CS_single only, after censored_end. Every fly is alone, as in DGRP, and
+% genotype is 1. Each file is a recording of its own:
+%   rig                 1-3, the FH number
+%   arena               1-2, the number after it (FH<rig>_<arena>)
+%   day                 recording date as yyyymmdd
+%
 % bouts_formatting then adds `id` and overwrites `le`, `onsets_loomwin` and
 % `nloom_loomwin`.
 %
@@ -170,18 +176,27 @@ switch opt.Results.dataset
         % so the surrounding columns are NaN and their sums 0. The fly ID is
         % the file's position in name order. No surrounding flies, so one pass
         % with n_mov = 0. 25 cm for all
-        directory = '/Users/marcocolnaghi/experimental_data/007--dgrp_single/';
+        directory = '/Users/marcocolnaghi/experimental_data/007--dgrp_single/all_flies/';
         token = '*_scored_frames.csv';
         token_args = @(n_mov, speed) [];
         speeds = 25;
         n_moving = 0;
         genotype = 3;
         rec_ids = containers.Map('KeyType', 'char', 'ValueType', 'double');
-        dgrp_params = struct('speed_cap', 75, 'fly_radius', 1.5, 'dist_scale', 25, 'still_vel', 20, ...
-            'freeze_gap', 3, 'bout_min', 30, 'n_looms', 20, 'loom_first_row', 18000, ...
-            'loom_bridge', 3, 'loom_min', 20, 'loom_max', 40);
+
+    case 'CS_single'
+        % Single wild-type flies, read from the raw per-fly files like DGRP. The
+        % folder is called dataset_resolved but holds raw files. Both loom speeds.
+        % The fly ID is the file's position in name order, 25 cm flies first
+        directory = '/Users/marcocolnaghi/experimental_data/003--cs_single/dataset_resolved/';
+        token = 'CS_1F-%dcm-*_scored_frames.csv';
+        token_args = @(n_mov, speed) speed;
+        speeds = [25,50];
+        n_moving = 0;
+        genotype = 1;
 end
 
+single_flies = any(strcmp(opt.Results.dataset, {'DGRP', 'CS_single'}));
 n_files = numel(dir(fullfile(directory, '*.csv')));
 
 % Built up per file and stacked once at the end. Growing the tables row by row
@@ -197,7 +212,7 @@ for idx_sloom = 1:length(speeds)
 
         loom_speed = speeds(idx_sloom);
 
-        if strcmp(opt.Results.dataset, 'DGRP')
+        if single_flies
             [~, name_order] = sort({listing.name});
             listing = listing(name_order);
         end
@@ -205,9 +220,9 @@ for idx_sloom = 1:length(speeds)
         for kf = 1:length(listing)
 
             fly_id = fly_id + 1;
-            if strcmp(opt.Results.dataset, 'DGRP')
-                Fly1 = read_dgrp_fly(directory, listing(kf).name, dgrp_params);
-                fly_number = kf;
+            if single_flies
+                Fly1 = read_single_fly(directory, listing(kf).name);
+                fly_number = fly_id;
             else
                 Fly1 = readtable([directory, listing(kf).name]);
                 Fly1.Properties.VariableNames{1} = 'frame';
@@ -419,6 +434,16 @@ for idx_sloom = 1:length(speeds)
                 z.recording = rec_ids(rec_key) .* ones(n_z, 1);
             end
 
+            if strcmp(opt.Results.dataset, 'CS_single')
+                cs = regexp(listing(kf).name, ['^CS_1F-\d+cm-FH(\d)_(\d)-(\d{4})-(\d\d)-(\d\d)T[\d_]+' ...
+                    '\.fly1_scored_frames\.csv$'], 'tokens', 'once');
+                assert(numel(cs) == 5, 'load_flies_new:csSingleName', ...
+                    'Cannot read the rig and the date from %s.', listing(kf).name);
+                z.rig = str2double(cs{1}) .* ones(height(z), 1);
+                z.arena = str2double(cs{2}) .* ones(height(z), 1);
+                z.day = str2double([cs{3:5}]) .* ones(height(z), 1);
+            end
+
             l_all{end + 1} = l; %#ok<AGROW>
             z_all{end + 1} = z; %#ok<AGROW>
 
@@ -462,23 +487,4 @@ if ~isempty(opt.Results.paths)
     end
 end
 
-end
-
-
-function Fly1 = read_dgrp_fly(directory, name, params)
-% One DGRP fly as a dataset_resolved table, built in memory by resolve_experiment
-% with the raw file as the only fly. Columns as out_cols in generate_dataset_resolved
-
-sur_cols = cell(1, 12);
-for idx_sur = 1:4
-    sur_cols(3*idx_sur - 2 : 3*idx_sur) = {sprintf('speed_sur_fly_%d', idx_sur), ...
-        sprintf('angle_sur_fly_%d', idx_sur), sprintf('motion_sur_fly_%d', idx_sur)};
-end
-out_cols = [{'frame', 'looming_bout', 'velocity', 'pixelchange', 'walk_bout', 'freeze_bout', ...
-    'jumps', 'low_vel_bout', 'fly_x_mm', 'fly_y_mm'}, sur_cols, ...
-    {'sum_speed', 'sum_angle', 'sum_motion', 'freeze', 'dist_1', 'dist_2', 'dist_3', 'dist_4', 'dist_min'}];
-
-params.files = {name};
-M = resolve_experiment(directory, erase(name, '_scored_frames.csv'), params);
-Fly1 = array2table(M, 'VariableNames', out_cols);
 end

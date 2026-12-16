@@ -13,7 +13,7 @@ function build_dgrp_caches()
 % order, as in load_flies_new. build_caches is not used because it reads a
 % dataset_resolved folder, which DGRP does not have.
 
-raw_dir = '/Users/marcocolnaghi/experimental_data/007--dgrp_single';
+raw_dir = '/Users/marcocolnaghi/experimental_data/007--dgrp_single/all_flies';
 listing = dir(fullfile(raw_dir, '*_scored_frames.csv'));
 files = sort({listing.name});
 n_flies = numel(files);

@@ -13,6 +13,7 @@ function [fh, freezes, overlay] = fd_km_density(varargin)
 %   fd_km_density('period', 'bsl')                  % baseline immobility bouts
 %   [fh, F, B] = fd_km_density('overlay', true);    % baseline in grey on top
 %   fd_km_density('bouts', F, 'overlay', B, 'param', 'sm_1s')
+%   fd_km_density('param', 'sm_1s', 'same_axes', true)  % all the levels in a single column
 %
 % Notes:
 % - A freeze is followed until it breaks, or until it is cut by a contact, by
@@ -23,7 +24,7 @@ function [fh, freezes, overlay] = fd_km_density(varargin)
 %   avg_fs_1s, nloom and ls are fine, sm (over the whole freeze) is not.
 % - The "end" bar is the fraction still frozen at 10.5 s, drawn so that its
 %   area is that fraction. Bins + end bar sum to 1.
-% - Density bands are 5-95% of a fly bootstrap, hazard bars are Poisson.
+% - Density bands are 5-95% of a freeze bootstrap, hazard bars are Poisson.
 % - The bins only pool the per-frame estimate for display: 8 frames up to 1 s,
 %   then 0.25 s up to 2 s, 0.5 s up to 4 s and 1 s up to 10.5 s.
 
@@ -31,15 +32,18 @@ function [fh, freezes, overlay] = fd_km_density(varargin)
 opt = inputParser;
 addParameter(opt, 'bouts', []);                 % Freezes as loom_evoked_freezes returns them, loaded if empty
 addParameter(opt, 'period', 'loom', @(x) any(strcmp(x, {'loom', 'bsl'})));  % What to load if bouts is empty
-addParameter(opt, 'param', 'sm');               % Control variable, one column per level
-addParameter(opt, 'nq', 3);                     % Quantiles for a continuous param
+addParameter(opt, 'param', 'nloom');               % Control variable, one column per level
+addParameter(opt, 'nq', 5);                     % Quantiles for a continuous param
 addParameter(opt, 'max_levels', 6);             % A param with this many values or fewer gets a column each
 addParameter(opt, 'col_names', {});             % Replaces the automatic column names
+addParameter(opt, 'colors', []);               % One RGB row per level, the palette of cmapper if empty
 addParameter(opt, 'split_by', '');            % One figure per value, '' for a single figure
 addParameter(opt, 'min_dur', 4);                % Frames
-addParameter(opt, 'contact_threshold', 80);     % Pixels
-addParameter(opt, 'n_boot', 500);               % Fly bootstrap resamples
+addParameter(opt, 'contact_threshold', 70);     % Pixels
+addParameter(opt, 'n_boot', 500);               % Freeze bootstrap resamples
 addParameter(opt, 'overlay', []);               % Bouts drawn in grey on top, true loads the baseline
+addParameter(opt, 'same_axes', false);          % All levels on the same axes, a single column with a legend
+addParameter(opt, 'log_x', false);              % Log time axis (the end bar then keeps its height, not its area)
 addParameter(opt, 'vline', 0.5);                % Dashed vertical lines (s), [] for none
 addParameter(opt, 'export', true);
 addParameter(opt, 'font_size', 20);
@@ -53,11 +57,14 @@ param = opt.Results.param;
 nq = opt.Results.nq;
 max_levels = opt.Results.max_levels;
 col_names = opt.Results.col_names;
+colors = opt.Results.colors;
 split_by = opt.Results.split_by;
 min_dur = opt.Results.min_dur;
 contact_threshold = opt.Results.contact_threshold;
 n_boot = opt.Results.n_boot;
 overlay = opt.Results.overlay;
+same_axes = opt.Results.same_axes;
+log_x = opt.Results.log_x;
 vline = opt.Results.vline;
 export = opt.Results.export;
 font_size = opt.Results.font_size;
@@ -105,6 +112,15 @@ t_edges = (edges - 0.5) / fps;
 bin_centres = (t_edges(1:end-1) + t_edges(2:end)) / 2;
 x_steps = reshape([t_edges(1:end-1); t_edges(2:end)], 1, []);
 tail_x = t_edges(end) + tail_gap + [0 tail_width];
+x_lim = [-0.2, tail_x(2) + 0.1 + 0.2];
+x_ticks = [0 5 10 mean(tail_x)];
+x_names = {'0', '5', '10', 'end'};
+if log_x
+    tail_x = t_edges(end) * [1.6 2.2];      % Further out, or its label touches the 10
+    x_lim = [0.8 * t_edges(1), 1.1 * tail_x(2)];
+    x_ticks = [0.1 1 10 mean(tail_x)];
+    x_names = {'0.1', '1', '10', 'end'};
+end
 
 %% Columns
 % A level each for a discrete param, quantiles of all the freezes otherwise
@@ -138,6 +154,9 @@ else
     cmap = col.vars.default;
 end
 cols = cmap(2:n_col + 1, :);
+if ~isempty(colors)
+    cols = colors;
+end
 
 %% One figure per value of split_by
 if isempty(split_by) || strcmp(split_by, param)
@@ -190,12 +209,29 @@ for idx_fig = 1:numel(split_vals)
     end
 
     %% Figure
-    fh(idx_fig) = figure('Color', 'w', 'Position', [100 100 120 + 400 * n_col 720]);
-    tl = tiledlayout(12, n_col, 'TileSpacing', 'compact', 'Padding', 'compact');
+    if same_axes
+        n_ax = 1;
+        fig_size = [640 700];
+    else
+        n_ax = n_col;
+        fig_size = [120 + 400 * n_col, 510];
+    end
 
-    ax_dens = gobjects(1, n_col);
-    ax_haz = gobjects(1, n_col);
-    ax_risk = gobjects(1, n_col);
+    fh(idx_fig) = figure('Color', 'w', 'Position', [100 100 fig_size]);
+    tl = tiledlayout(12, n_ax, 'TileSpacing', 'compact', 'Padding', 'compact');
+
+    ax_dens = gobjects(1, n_ax);
+    ax_haz = gobjects(1, n_ax);
+    ax_risk = gobjects(1, n_ax);
+
+    for idx_ax = 1:n_ax
+        ax_dens(idx_ax) = nexttile(tl, idx_ax, [5 1]);
+        ax_haz(idx_ax) = nexttile(tl, 5 * n_ax + idx_ax, [5 1]);
+        ax_risk(idx_ax) = nexttile(tl, 10 * n_ax + idx_ax, [2 1]);
+    end
+    hold([ax_dens, ax_haz, ax_risk], 'on');
+
+    h_level = gobjects(1, n_col);   % For the legend
     y_top = 0;
     haz_lim = [Inf 0];
 
@@ -204,10 +240,20 @@ for idx_fig = 1:numel(split_vals)
         r = R{idx_col};
         c = cols(idx_col, :);
 
+        % The overlay is grey, or dotted in the colour of its level on shared axes
+        if same_axes
+            idx_ax = 1;
+            c_overlay = c;
+            style_overlay = ':';
+        else
+            idx_ax = idx_col;
+            c_overlay = grey;
+            style_overlay = '-';
+        end
+
         % Density, with the end bar
-        ax = nexttile(tl, idx_col, [5 1]);
-        hold on
-        ax_dens(idx_col) = ax;
+        ax = ax_dens(idx_ax);
+        h_level(idx_col) = plot(ax, NaN, NaN, 'Color', c, 'LineWidth', 3);
 
         stairs_band(ax, t_edges, r.dens, r.d_lo, r.d_hi, c);
         stairs_band(ax, tail_x, r.tail / tail_width, r.t_lo / tail_width, r.t_hi / tail_width, c);
@@ -221,22 +267,23 @@ for idx_fig = 1:numel(split_vals)
             rb = R_overlay{idx_col};
 
             % Outline only, over the filled bars
-            plot(ax, [x_steps(1), x_steps, x_steps(end)], [0, reshape([rb.dens; rb.dens], 1, []), 0], 'Color', grey, 'LineWidth', 1.6);
-            plot(ax, tail_x([1 1 2 2]), [0 1 1 0] * rb.tail / tail_width, 'Color', grey, 'LineWidth', 1.6);
+            plot(ax, [x_steps(1), x_steps, x_steps(end)], [0, reshape([rb.dens; rb.dens], 1, []), 0], 'Color', c_overlay, 'LineStyle', style_overlay, 'LineWidth', 1.6);
+            plot(ax, tail_x([1 1 2 2]), [0 1 1 0] * rb.tail / tail_width, 'Color', c_overlay, 'LineStyle', style_overlay, 'LineWidth', 1.6);
             y_top = max([y_top, rb.dens, rb.tail / tail_width]);
             ttl{end + 1} = sprintf('grey: baseline, n = %d', rb.n); %#ok<AGROW>
         end
 
-        if show_titles
+        if show_titles && ~same_axes
             title(ax, ttl, 'FontWeight', 'normal', 'FontSize', font_size - 3, 'Color', [0.35 0.35 0.35]);
         end
 
         % Hazard, only the bins with at least one break
-        ax = nexttile(tl, 5 * n_col + idx_col, [5 1]);
-        hold on
-        ax_haz(idx_col) = ax;
+        ax = ax_haz(idx_ax);
 
         has = r.brk > 0;
+        if same_axes
+            plot(ax, bin_centres(has), r.haz(has), 'Color', c, 'LineWidth', 1.2);   % Helps following a level
+        end
         errorbar(ax, bin_centres(has), r.haz(has), min(r.haz_err(has), 0.999 * r.haz(has)), r.haz_err(has), 'o', ...
             'Color', c, 'MarkerFaceColor', c, 'MarkerSize', 5, 'LineWidth', 1.4, 'CapSize', 0);
         set(ax, 'YScale', 'log');
@@ -247,47 +294,49 @@ for idx_fig = 1:numel(split_vals)
         if has_overlay
             has = rb.brk > 0;
             errorbar(ax, bin_centres(has), rb.haz(has), min(rb.haz_err(has), 0.999 * rb.haz(has)), rb.haz_err(has), 'o', ...
-                'Color', grey, 'MarkerFaceColor', 'w', 'MarkerSize', 5, 'LineWidth', 1.2, 'CapSize', 0);
+                'Color', c_overlay, 'MarkerFaceColor', 'w', 'MarkerSize', 5, 'LineWidth', 1.2, 'CapSize', 0);
             haz_lim = [min([haz_lim(1), rb.haz(has)]), max([haz_lim(2), rb.haz(has) + rb.haz_err(has)])];
         end
 
         % Fraction at risk
-        ax = nexttile(tl, 10 * n_col + idx_col, [2 1]);
-        hold on
-        ax_risk(idx_col) = ax;
+        ax = ax_risk(idx_ax);
 
         plot(ax, (0:cap) / fps, r.at_risk, 'Color', c, 'LineWidth', 2);
         if has_overlay
-            plot(ax, (0:cap) / fps, rb.at_risk, 'Color', grey, 'LineWidth', 1.6);
+            plot(ax, (0:cap) / fps, rb.at_risk, 'Color', c_overlay, 'LineStyle', style_overlay, 'LineWidth', 1.6);
         end
         ylim(ax, [0 1.02]);
     end
 
     % Axes
-    for idx_col = 1:n_col
+    for idx_ax = 1:n_ax
 
-        for ax = [ax_dens(idx_col), ax_haz(idx_col), ax_risk(idx_col)]
-            xlim(ax, [0, tail_x(2) + 0.1]);
+        for ax = [ax_dens(idx_ax), ax_haz(idx_ax), ax_risk(idx_ax)]
+            if log_x
+                set(ax, 'XScale', 'log');
+            end
+            xlim(ax, x_lim);
             apply_generic(ax, 'font_size', font_size, 'tick_length', 0.02, 'line_width', 2, ...
-                'xticks', [0 5 10 mean(tail_x)]);
-            xticklabels(ax, {'0', '5', '10', 'end'});
+                'xticks', x_ticks);
+            xticklabels(ax, x_names);
         end
 
-        xticklabels(ax_dens(idx_col), {});
-        xticklabels(ax_haz(idx_col), {});
+        xticklabels(ax_dens(idx_ax), {});
+        xticklabels(ax_haz(idx_ax), {});
 
-        if idx_col > 1
-            yticklabels(ax_dens(idx_col), {});
-            yticklabels(ax_haz(idx_col), {});
-            yticklabels(ax_risk(idx_col), {});
+        if idx_ax > 1
+            yticklabels(ax_dens(idx_ax), {});
+            yticklabels(ax_haz(idx_ax), {});
+            yticklabels(ax_risk(idx_ax), {});
         end
     end
 
-    % Same y axis across the columns
+    % Same y axis across the columns (link first, linkaxes resets the limits)
     linkaxes(ax_dens, 'y');
     linkaxes(ax_haz, 'y');
     linkaxes(ax_risk, 'y');
-    ylim(ax_dens(1), [0, 1.05 * y_top]);
+
+    ylim(ax_dens(1), [-0.05, 1.05 * y_top]);
     ylim(ax_haz(1), [haz_lim(1) / 2, haz_lim(2) * 1.3]);
 
     % Hiding the labels froze each column's ticks, give them the first column's
@@ -296,16 +345,24 @@ for idx_fig = 1:numel(split_vals)
         set(ax_row(2:end), 'YTick', get(ax_row(1), 'YTick'));
     end
 
+
     for ax = [ax_dens, ax_haz, ax_risk]
         for v = vline(:)'
             xline(ax, v, '--', 'Color', [0.5 0.5 0.5], 'LineWidth', 1.2, 'HandleVisibility', 'off');
         end
     end
 
-    ylabel(ax_dens(1), {'Density (1/s)', 'censoring-corrected'});
-    ylabel(ax_haz(1), 'Break hazard (1/s)');
-    ylabel(ax_risk(1), 'At risk');
-    xlabel(ax_risk(1), 'Freeze duration (s)');
+    ylabel(ax_dens(1), {'Density (1/s)'});
+    ylabel(ax_haz(1), 'Hazard (1/s)');
+    ylabel(ax_risk(1), 'At Risk');
+    xlabel(ax_risk(1), 'Freeze Duration (s)');
+
+    if same_axes
+        lgd_names = arrayfun(@(i) sprintf('%s, n = %d', col_names{i}, R{i}.n), 1:n_col, 'uni', 0);
+        lgd = legend(ax_dens(1), h_level, lgd_names, 'Location', 'northeast', ...
+            'Box', 'off', 'FontSize', font_size - 5, 'AutoUpdate', 'off');
+        title(lgd, control_label(param), 'FontWeight', 'normal');
+    end
 
     fig_title = strtrim(sprintf('%s%s   %s', period_label(period), split_names{idx_fig}, control_label(param)));
     if show_titles && ~isempty(fig_title)
@@ -332,6 +389,12 @@ for idx_fig = 1:numel(split_vals)
         if has_overlay
             name = sprintf('%s_vs_%s', name, period_of(overlay));
         end
+        if same_axes
+            name = [name '_same_axes'];
+        end
+        if log_x
+            name = [name '_logx'];
+        end
         name = sprintf('%s_mindur%d_ct%d', name, min_dur, contact_threshold);
 
         exportgraphics(fh(idx_fig), fullfile(out_dir, [name '.png']), 'Resolution', 200);
@@ -344,12 +407,12 @@ end
 %% Helpers
 
 function R = column_stats(bouts, edges, cap, fps, n_boot)
-% Density (with fly bootstrap), hazard and fraction at risk of one column
+% Density (with freeze bootstrap), hazard and fraction at risk of one column
 
 durations = round(bouts.durations);
 broke = ~logical(bouts.is_censored);
-[~, ~, fly_idx] = unique(bouts.fly);
-n_flies = max([fly_idx; 0]);
+n_freezes = numel(durations);
+n_flies = numel(unique(bouts.fly));
 bin_widths = diff((edges - 0.5) / fps);
 n_bins = numel(bin_widths);
 
@@ -358,13 +421,13 @@ S = km_frames(durations, broke, cap, []);
 R.dens = (S(edges(1:end-1)) - S(edges(2:end))) ./ bin_widths;
 R.tail = S(end);
 
-% Fly bootstrap: each freeze weighted by how often its fly was drawn
+% Freeze bootstrap: each freeze weighted by how often it was drawn
 dens_boot = nan(n_boot, n_bins);
 tail_boot = nan(n_boot, 1);
 
 for idx_boot = 1:n_boot
-    n_draws = accumarray(randi(n_flies, n_flies, 1), 1, [n_flies 1]);
-    S_boot = km_frames(durations, broke, cap, n_draws(fly_idx));
+    n_draws = accumarray(randi(n_freezes, n_freezes, 1), 1, [n_freezes 1]);
+    S_boot = km_frames(durations, broke, cap, n_draws);
     dens_boot(idx_boot, :) = (S_boot(edges(1:end-1)) - S_boot(edges(2:end))) ./ bin_widths;
     tail_boot(idx_boot) = S_boot(end);
 end
@@ -397,7 +460,7 @@ R.haz_err = sqrt(n_breaks) ./ time_at_risk;
 R.brk = n_breaks;
 
 R.at_risk = mean(durations >= (0:cap), 1);
-R.n = numel(durations);
+R.n = n_freezes;
 R.n_flies = n_flies;
 R.n_broke = sum(broke);
 R.n_contact = sum(bouts.censored_contacts);

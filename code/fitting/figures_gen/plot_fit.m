@@ -110,7 +110,7 @@ else
                 i = i + 1;
                 nexttile(t)
                 hold on
-                [freezes_quant, mask] = quantilizer(freezes, 'idx_quanti', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+                [freezes_quant, mask] = quantilizer(freezes, 'mode', 'local', 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
                 ec = extra;
                 if isfield(extra, 'soc_mot_array')
                     ec.soc_mot_array = extra.soc_mot_array(mask, :);

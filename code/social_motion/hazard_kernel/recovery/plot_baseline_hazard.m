@@ -3,7 +3,7 @@ function fh = plot_baseline_hazard(src, bl_all, beta_list, cfg)
 %the accumulator's true first-passage hazard.
 %
 %   fh = plot_baseline_hazard(R, bl_all, beta_list, cfg)
-%   fh = plot_baseline_hazard('results/ddm_kernel_recovery_20260730_132626.mat')
+%   fh = plot_baseline_hazard(fullfile(paths.results, 'ddm_kernel_recovery_20260730_132626.mat'))
 %
 %   One panel per beta. Solid line + band = b0(t) from model A with its 95% CI,
 %   converted from per-interval log-odds to a rate per second so it is readable

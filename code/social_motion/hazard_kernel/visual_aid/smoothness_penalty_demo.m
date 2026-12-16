@@ -63,13 +63,10 @@ for c = 1:nC
     apply_generic(gca)
 end
 
-% ── save (PNG preview + vector PDF via the repo helper) ──────────────────────
-outdir = fileparts(mfilename('fullpath'));
-exportgraphics(fh, fullfile(outdir,'smoothness_penalty_demo.png'), 'Resolution',200);
-paths = path_generator('folder','social_motion/hazard_kernel/visual_aid','imfirst',false);
-exporter(fh, paths, 'smoothness_penalty_demo.pdf');   % vector PDF -> paths.fig
-fprintf('\nsaved: %s\n       %s\n', fullfile(outdir,'smoothness_penalty_demo.png'), ...
-    fullfile(paths.fig,'smoothness_penalty_demo.pdf'));
+% ── save ──────────────────────
+paths = sm_paths('hazard_kernel/visual_aid', '');   % uses no data
+export_all(fh, paths, 'smoothness_penalty_demo')
+fprintf('Saved smoothness_penalty_demo to %s\n', paths.fig);
 
 % ── local: 2nd-difference operator (same as the fit scripts) ─────────────────
 function D = diffmat(n, ord)

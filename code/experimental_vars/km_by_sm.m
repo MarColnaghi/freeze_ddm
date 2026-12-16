@@ -6,13 +6,13 @@ paths_out = path_generator('folder', fullfile('experimental_vars', 'freeze_durat
     'bouts_id', id_code, 'imfirst', false, 'dataset', dataset);
 
 col = cmapper();
-thresholds = define_thresholds('min_dur', 30);
+thresholds = define_thresholds('min_dur', 12);
 
 bouts = importdata(fullfile(paths_out.dataset, 'bouts.mat'));
 bouts = bouts_formatting(bouts, thresholds);
 
-% By default the first loom and the bouts of looms that found the fly already
-% frozen are left out, as in the analyses before the new definition. 'nloom', 1:20
+% The first loom and the bouts of looms that found the fly already frozen are left
+% out, the default of loom_evoked_freezes. 'nloom', 1:20
 % and 'already_frozen', true keep them, as the loom-evoked diagnostics do.
 %
 % The collisions are applied in this call (loom_evoked_freezes > loom_evoked_bouts >
@@ -23,8 +23,8 @@ bouts = bouts_formatting(bouts, thresholds);
 % frames is not in the analysis. fd_distr_withparam_new and fd_summary_by_control
 % take is_censored as the censoring of the curves
 
-contact_threshold = 80;
-bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', true, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
+contact_threshold = 70;
+bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', false, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
 
 n_freezes = height(bouts_proc);
 n_end_of_record = sum(bouts_proc.is_censored & ~bouts_proc.censored_contacts & ~bouts_proc.censored_loom);

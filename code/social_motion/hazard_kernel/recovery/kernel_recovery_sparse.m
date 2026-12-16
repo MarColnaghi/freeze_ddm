@@ -30,16 +30,11 @@ save_out    = true;
 rng(7);
 
 % ── load real bouts + motion cache (same pipeline as hazard_kernel_sparse.m) ──
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,  'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-bl_t  = data_parser_new(bouts, 'type','immobility','period','loom','window','le','nloom',2:20,'min_dur',trunc_point);
-bl_t  = impose_contact_threshold(bl_t, 'threshold', 70, 'type','onlyfreeze');
-bl_t.dur_frames = bl_t.ending_time;            % follow-up cap per bout
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bl_t, paths] = load_sm_freezes('folder', 'hazard_kernel/recovery', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', 70);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+bl_t.dur_frames = bl_t.durations;            % follow-up cap per bout
 bl_t = bl_t(bl_t.dur_frames > trunc_point, :);
 nB = height(bl_t);
 fprintf('Template: %d real freezes.\n', nB);
@@ -144,14 +139,14 @@ legend({'A: L2 smoothness','B: L1 exponential','C: L1 flexible'}, 'Location','so
 % ── persist ───────────────────────────────────────────────────────────────
 if save_out
     stamp  = datestr(now, 'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = fullfile(here, 'results');
-    if ~exist(outdir,'dir'), mkdir(outdir); end
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
     try
         save(fullfile(outdir, ['recovery_sparse_' stamp '.mat']), ...
             'truths','frac_list','ev_n','rr_A','rr_B','rr_C','sp','opts', ...
             'kernel_past_s','kernel_future_s','dt_frames', '-v7.3');
-        exportgraphics(fh1, fullfile(outdir, ['recovery_shapes_'    stamp '.png']), 'Resolution',180);
-        exportgraphics(fh2, fullfile(outdir, ['recovery_efficiency_' stamp '.png']), 'Resolution',180);
+        export_all(fh1, paths, ['recovery_shapes_'    stamp])
+        export_all(fh2, paths, ['recovery_efficiency_' stamp])
         fprintf('\nSaved recovery results + figures to %s (stamp %s)\n', outdir, stamp);
     catch ME
         warning('save_out failed: %s', ME.message);

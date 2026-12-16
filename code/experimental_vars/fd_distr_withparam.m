@@ -18,8 +18,8 @@ thresholds = define_thresholds('min_dur', 12);
 bouts = importdata(fullfile(paths_out.dataset, 'bouts.mat'));
 bouts = bouts_formatting(bouts, thresholds);
 
-% By default the first loom and the bouts of looms that found the fly already
-% frozen are left out, as in the analyses before the new definition. 'nloom', 1:20
+% The first loom and the bouts of looms that found the fly already frozen are left
+% out, the default of loom_evoked_freezes. 'nloom', 1:20
 % and 'already_frozen', true keep them, as the loom-evoked diagnostics do.
 %
 % The collisions are applied in this call (loom_evoked_freezes > loom_evoked_bouts >
@@ -30,8 +30,9 @@ bouts = bouts_formatting(bouts, thresholds);
 % frames is not in the analysis. fd_distr_withparam_new and fd_summary_by_control
 % take is_censored as the censoring of the curves
 
-contact_threshold = 100;
-bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', true, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
+contact_threshold = 70;
+bouts_proc = loom_evoked_freezes(bouts, 'already_frozen', false, 'min_dur', thresholds.min_dur, 'contact_threshold', contact_threshold);
+bouts_proc = bouts_proc(bouts_proc.moving_flies == 4, :);
 
 n_freezes = height(bouts_proc);
 n_end_of_record = sum(bouts_proc.is_censored & ~bouts_proc.censored_contacts & ~bouts_proc.censored_loom);
@@ -55,7 +56,7 @@ type = 'cumulative';
 % covariates can be added, 'sm_1s' for the social motion in the first second of the
 % freeze and 'fs' for the focal speed before it
 
-params = {'sm'};
+params = {'avg_fs_loom'};
 fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', false, ...
     'paths', paths_out, 'scale', 'log', 'control_var', true);
 fh = fd_distr_withparam_new('bouts', bouts_proc, 'type', type, 'params', params, 'export', false, ...

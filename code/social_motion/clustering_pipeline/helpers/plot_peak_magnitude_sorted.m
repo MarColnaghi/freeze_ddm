@@ -228,7 +228,6 @@ linkaxes([ax_distr(3) ax_distr(6)], 'x')
 set(gcf, 'GraphicsSmoothing', 'off');
 
 if ~isempty(o.export_name)
-    exporter(fh, paths, [o.export_name '.pdf'])
-    exporter(fh, paths, [o.export_name '.png'])
+    export_all(fh, paths, o.export_name)
 end
 end

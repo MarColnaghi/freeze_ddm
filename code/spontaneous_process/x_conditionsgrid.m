@@ -22,10 +22,10 @@ for idx_sm = 1:3
             histogram(exp_generated * 60, 0:3:630, 'Normalization', 'probability', 'EdgeColor', 'k', 'FaceAlpha', 0.3, 'DisplayStyle', 'stairs')
 
 
-            [quant_spon, mask] = quantilizer_v2(bouts_spontaneous, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+            [quant_spon, mask] = quantilizer(bouts_spontaneous, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
             histogram(quant_spon.durations, 0:3:630, 'Normalization', 'probability', 'EdgeColor','none', 'FaceColor', col.period.bsl)
 
-            [quant_le, mask] = quantilizer_v2(bouts_le, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+            [quant_le, mask] = quantilizer(bouts_le, 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
             histogram(quant_le.durations, 0:3:630, 'Normalization', 'probability', 'EdgeColor','none', 'FaceColor', col.period.loom)
 
             xlims = [-10 640];

@@ -9,7 +9,7 @@ function [fh, stats] = fd_km_grid(varargin)
 % Each panel is a histogram of the freeze duration made of the Kaplan-Meier mass
 % of every bin, as the 'kde' type of fd_distr_withparam_new, so a freeze that was
 % cut by a contact or by the end of the loom cycle counts where it was seen to
-% last and not as if it had ended there. quantilizer_v2 and ksdensity do not
+% last and not as if it had ended there. quantilizer and ksdensity do not
 % know about the censoring: they count the freezes that were cut as ended ones,
 % which piles up mass at the time of the cut and shortens the tail.
 %
@@ -35,7 +35,7 @@ function [fh, stats] = fd_km_grid(varargin)
 %                          same level of the others
 %                 'cat'    within the fixed variables only, so continuous
 %                          variables are not conditioned on each other
-%                 'pooled' on all the freezes (quantilizer_v2 'global')
+%                 'pooled' on all the freezes (quantilizer 'global')
 %   type        'hist'     'hist' bars, 'cumulative' Kaplan-Meier curves
 %   bin_f       10         bin width in frames
 %   start_f     []         first frame of the first bin, the truncation point.

@@ -23,6 +23,7 @@
 % Dashed: the exact hazard.
 
 rng(5)
+log_x = true;              % log time axis, saved with _logx
 fps = 60; min_dur = 4; cap = 630;
 n = 5000;                  % bouts per column
 n_fly = 500;               % for the fly bootstrap of the density bars
@@ -57,13 +58,13 @@ B = table(d, at_cap, false(m, 1), at_cap, randi(n_fly, m, 1), scenario, ones(m, 
 names = {sprintf('exponential, %.1f/s', lambda), ...
          sprintf('DDM, drift %.2g, bound %g', nu, a), ...
          sprintf('mixture, %.0f%% exponential', 100 * p_exp)};
-fh = fd_km_density('bouts', B, 'param', 'scenario', 'split_by', '', 'col_names', names, 'export', false);
+fh = fd_km_density('bouts', B, 'param', 'scenario', 'split_by', '', 'col_names', names, 'log_x', log_x, 'export', false);
 
 % Exact hazards on the hazard row, the log-scale axes, left to right
 ax_h = findobj(fh, 'Type', 'axes', 'YScale', 'log');
 [~, order] = sort(arrayfun(@(x) x.Position(1), ax_h));
 ax_h = ax_h(order);
-t = linspace(min_dur / fps, cap / fps, 600);
+t = logspace(log10(min_dur / fps), log10(cap / fps), 600);
 s = t - min_dur / fps;                           % the exponential starts at min_dur
 f_e = lambda * exp(-lambda * s);  S_e = exp(-lambda * s);
 f_d = a ./ (sigma * sqrt(2 * pi * t.^3)) .* exp(-(a - nu * t).^2 ./ (2 * sigma^2 * t));
@@ -77,6 +78,8 @@ ylim(ax_h(1), [0.02 2 * lambda]);
 paths_out = path_generator('folder', 'experimental_vars/freeze_durations', 'bouts_id', 'imm3_mob3_pc4', 'imfirst', false);
 out_dir = fullfile(paths_out.fig, 'fd_km_density');
 if ~exist(out_dir, 'dir'), mkdir(out_dir); end
-exportgraphics(fh, fullfile(out_dir, 'demo_mixture_ddm_exponential.png'), 'Resolution', 200);
-exportgraphics(fh, fullfile(out_dir, 'demo_mixture_ddm_exponential.pdf'), 'ContentType', 'vector');
-fprintf('saved %s\n', fullfile(out_dir, 'demo_mixture_ddm_exponential'));
+fig_name = 'demo_mixture_ddm_exponential';
+if log_x, fig_name = [fig_name '_logx']; end
+exportgraphics(fh, fullfile(out_dir, [fig_name '.png']), 'Resolution', 200);
+exportgraphics(fh, fullfile(out_dir, [fig_name '.pdf']), 'ContentType', 'vector');
+fprintf('saved %s\n', fullfile(out_dir, fig_name));

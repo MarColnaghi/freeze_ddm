@@ -1,5 +1,5 @@
-function [S, yev, tinf, mov, slo, gid] = build_hazard_design(bl, motion_cache, cfg)
-% BUILD_HAZARD_DESIGN  Turn a bout table (real or synthetic) + per-fly social
+function [S, yev, tinf, mov, slo, gid] = build_recovery_design(bl, motion_cache, cfg)
+% BUILD_RECOVERY_DESIGN  Turn a bout table (real or synthetic) + per-fly social
 % motion into the person-period design consumed by fit_kernels_sparse. Un-freeze
 % EVENTS are read from the table: one event on the final interval of each
 % UNCENSORED bout (the real-pipeline convention). Mirrors the design-build loop

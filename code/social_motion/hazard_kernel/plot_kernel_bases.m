@@ -33,7 +33,7 @@ Bflex = raised_cosine_basis(lag_fr, nb_kernel + nb_acausal, bump_width);
 % ════════════════════════════════════════════════════════════════════════
 % Plot
 % ════════════════════════════════════════════════════════════════════════
-figure('Color','w','Position',[80 80 1100 440]);
+fh = figure('Color','w','Position',[80 80 1100 440]);
 
 % ── (1) exponential bank ─────────────────────────────────────────────────
 subplot(1,2,1); hold on
@@ -67,6 +67,8 @@ xlim([min(t_rel) max(t_rel)]); grid on; box off
 
 apply_generic(gca)
 grid off
+
+export_all(fh, sm_paths('hazard_kernel', ''), 'kernel_bases')
 
 % ════════════════════════════════════════════════════════════════════════
 % Local functions (verbatim copies from hazard_kernel_sparse.m)

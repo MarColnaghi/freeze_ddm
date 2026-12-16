@@ -44,7 +44,7 @@ for idx_models = 1:length(model_list)
                 i = i + 1;
                 axes(ax(i))
                 hold on
-                [y_quant, mask] = quantilizer(y, 'idx_quanti', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+                [y_quant, mask] = quantilizer(y, 'mode', 'local', 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
                 out = evaluate_model(mod, param_table, y_quant);
 
                 cell_array =     out.Properties.VariableNames;

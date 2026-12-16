@@ -1,50 +1,32 @@
+% Signals around the end of the loom-evoked freezes, for several contact thresholds:
+% how much of the rise before the break is neighbours coming close. Each curve
+% leaves out the freezes in which the nearest fly came closer than d px, d = 0 keeps
+% them all.
+
 clearvars
 
-% Load the table first. We will take advantage of an already existing
-% dataset.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion/event_locked', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+dataset = 'CS';      % needs sumspeed, sumangle and pixel caches, which only CS has
 
-% Here you can change the window of loom-evoked
-thresholds = define_thresholds;
-%thresholds = define_thresholds;
+% No contact censoring here (threshold 0): the thresholds are compared below, on the
+% whole freeze. Freezes cut by the end of the loom cycle have no break and are out
+[bouts_proc, paths] = load_sm_freezes('folder', 'event_locked', 'dataset', dataset, 'contact_threshold', 0);
+bouts_proc = bouts_proc(~bouts_proc.is_censored, :);
 
-bouts = bouts_formatting(bouts, thresholds);
-
-% Process the data: set thresholds for sm, fs and ln. Set minimum duration.
-bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 30);
-
-% Extract the pre-freezing social motion
-inizio = 0;
-fine = 630;
 delay_after = 90;
+at_break = {'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after};
+signals.pc       = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'pixel_cache');
+signals.sm       = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'motion_cache');
+signals.ss       = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'sumspeed_cache');
+signals.sa       = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'sumangle_cache');
+signals.distance = extract_sm_from_bouts(bouts_proc, at_break{:}, 'cache', 'mindist_cache');
 
-distance_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine], 'cache', 'mindist_cache');
-distance_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after, 'cache', 'mindist_cache');
-distance_freeze_inv = 1./distance_freeze;
-
-sm_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine]);
-sm_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after);
-
-ss_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine], 'cache', 'sumspeed_cache');
-ss_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after, 'cache', 'sumspeed_cache');
-
-sa_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine], 'cache', 'sumangle_cache');
-sa_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after, 'cache', 'sumangle_cache');
-
-pc_ili = extract_sm_from_bouts(bouts_proc, 'type', 'onsets', 'output_type', 'mat', 'window', [inizio fine], 'cache', 'pixel_cache');
-pc_freeze = extract_sm_from_bouts(bouts_proc, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'offset', 'delay_after', delay_after, 'cache', 'pixel_cache');
-
+% Closest the nearest fly came during the freeze, the frames after the break left out
+closest = min(signals.distance(:, 1:end - delay_after), [], 2);
 
 %% 1. Setup Parameters
-a = 50; 
 % Updated thresholds with 70 included, sorted descending for logical fading
 threshold_d = [80, 70, 60, 50, 40, 0]; 
 num_thresh = numel(threshold_d);
-
-calc_theta = @(d) rad2deg(2 * atan(a ./ (2 * d)));
 
 datasets_str = {'pc', 'sm', 'ss', 'sa', 'distance'};
 y_labels = {'Pixel Change', 'Social Motion', 'Social Speed', 'Angular Size', 'Min Dist'};
@@ -61,8 +43,7 @@ for i = 1:numel(datasets_str)
     hold on
     leg_h = [];
     
-    data_var_name = [datasets_str{i} '_freeze'];
-    raw_data = eval(data_var_name); 
+    raw_data = signals.(datasets_str{i});
     
     % Base color for this specific tile
     base_color = col.var.(datasets_str{i});
@@ -71,8 +52,8 @@ for i = 1:numel(datasets_str)
         curr_d = threshold_d(j);
         
         % 1. Masks
-        [~, contact_mask] = impose_contact_threshold(bouts_proc, 'threshold', curr_d);
-        total_mask = ~contact_mask & (bouts_proc.durations <= 630);
+        contact_mask = closest < curr_d;
+        total_mask = ~contact_mask;
         current_data = raw_data(total_mask, :);
         
         % 2. Stats
@@ -100,7 +81,7 @@ for i = 1:numel(datasets_str)
         
         % 5. Plot Mean Line
         % All lines are now solid ('-'), but distinguished by color intensity
-        p = plot(t, avg, 'LineWidth', 2, 'Color', line_col, ...
+        leg_h(end + 1) = plot(t, avg, 'LineWidth', 2, 'Color', line_col, ...
             'DisplayName', sprintf('d=%d px (%d%%)', curr_d, round(100 * sum(~contact_mask)/numel(contact_mask))));
                 
     end
@@ -127,7 +108,6 @@ end
 
 linkaxes(ax, 'x')
 
-exporter(fh, paths, 'signals_multi_threshold.pdf')
-exporter(fh, paths, 'signals_multi_threshold.png')
+export_all(fh, paths, 'signals_multi_threshold')
 
 

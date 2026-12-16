@@ -63,22 +63,14 @@ opts = struct('fps',fps, 'kernel_past_s', 3, 'kernel_future_s', 1, 'dt_frames', 
     'do_plot',true, 'do_stage2', false, 'use_penalty', true, 'anchor_zero',false);
 
 % ── load real bouts + motion cache (same pipeline as hazard_kernel_sm.m) ────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder','social_motion/hazard_kernel','bouts_id',id_code,'imfirst',false);
-bouts = importdata(fullfile(paths.dataset,  'bouts.mat'));
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+% No contact censoring: the real freezes only lend their onsets and their social motion
+[bl_t, paths] = load_sm_freezes('folder', 'hazard_kernel/recovery', 'dataset', dataset, ...
+    'min_dur', P.trunc_point, 'contact_threshold', 0);
 motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-bl_t  = data_parser_new(bouts, 'type','immobility', 'period','loom', 'window','le', ...
-        'nloom', 2:20, 'min_dur', P.trunc_point);
 
 % real median duration (theta calibration target + KS reference)
-if ismember('durations', bl_t.Properties.VariableNames)
-    real_dur = double(bl_t.durations);
-else
-    real_dur = double(bl_t.ends - bl_t.onsets);
-end
+real_dur = double(bl_t.duration_raw);   % the whole freeze, durations stops at the end of the loom cycle
 real_med  = median(real_dur);
 real_durs = real_dur(real_dur > P.trunc_point & real_dur < P.maxT_fr);
 fprintf('Template: %d real freezes, median %.0f fr (%.2f s)\n', height(bl_t), real_med, real_med/fps);
@@ -159,7 +151,7 @@ kpk  = arrayfun(@(k) max(R(k).res.kernel(R(k).res.caus_mask)), 1:numel(R));
 ksum = arrayfun(@(k) sum(R(k).res.kernel(R(k).res.caus_mask)), 1:numel(R));
 
 % ── Figure 1: recovered kernels across the sweep ────────────────────────────
-figure('Color','w','Position',[80 80 820 480]); hold on
+fh1 = figure('Color','w','Position',[80 80 820 480]); hold on
 hh = gobjects(1,numel(R));
 for m = 1:numel(R)
     rr = R(m).res;                 % full kernel: causal (\tau\leq0) AND acausal (\tau>0)
@@ -179,7 +171,7 @@ title(sprintf('Recovered hazard kernels across the %s sweep', sweep_var))
 legend(hh, lab, 'Location','northwest', 'box','off')
 
 % ── Figure 2: recovery readout (depends on what we swept) ───────────────────
-figure('Color','w','Position',[80 80 560 470]); hold on
+fh2 = figure('Color','w','Position',[80 80 560 470]); hold on
 switch sweep_var
     case 'beta'
         % amplitude recovery: kernel strength should grow with beta, ~0 at beta=0
@@ -207,7 +199,7 @@ switch sweep_var
 end
 
 % ── Figure 3: duration-distribution match (truncated CDFs vs real) ──────────
-figure('Color','w','Position',[80 80 700 470]); hold on
+fh3 = figure('Color','w','Position',[80 80 700 470]); hold on
 [fr,xr] = ecdf(real_durs); stairs(xr/fps, fr, 'k', 'LineWidth',2.5, 'DisplayName','real');
 for m = 1:numel(R)
     if numel(R(m).info.sim_durs) > 50
@@ -226,7 +218,7 @@ legend('Location','southeast', 'box','off')
 have_null = do_circshift_null && any(arrayfun(@(k) ~isempty(R(k).null), 1:numel(R)));
 if have_null
     nP = numel(R); nc = ceil(sqrt(nP)); nr_ = ceil(nP/nc);
-    figure('Color','w','Position',[60 60 320*nc 260*nr_]);
+    fh4 = figure('Color','w','Position',[60 60 320*nc 260*nr_]);
     for m = 1:nP
         nrr = R(m).null; if isempty(nrr), continue; end
         subplot(nr_, nc, m); hold on
@@ -250,11 +242,15 @@ end
 % ── save sweep (synthetic datasets + recovery results + params) ─────────────
 if save_out
     stamp  = datestr(now, 'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = fullfile(here, 'results');
-    if ~exist(outdir, 'dir'), mkdir(outdir); end
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
     save(fullfile(outdir, ['kernel_recovery_' sweep_var '_' stamp '.mat']), ...
         'R', 'sweep_var', 'sweep_list', 'tau_fixed', 'P', 'opts', ...
         'real_med', 'real_durs', 'sm_sd', '-v7.3');
+    export_all(fh1, paths, ['recovery_' sweep_var '_kernels_' stamp])
+    export_all(fh2, paths, ['recovery_' sweep_var '_readout_' stamp])
+    export_all(fh3, paths, ['recovery_' sweep_var '_durations_' stamp])
+    if have_null, export_all(fh4, paths, ['recovery_' sweep_var '_null_' stamp]), end
     fprintf('\nSaved %s-sweep (datasets + recovery) to %s (stamp %s)\n', sweep_var, outdir, stamp);
 end
 

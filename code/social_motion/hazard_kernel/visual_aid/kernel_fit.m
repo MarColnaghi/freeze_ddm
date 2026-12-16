@@ -40,17 +40,11 @@ save_out        = true;
 rng(124);
 
 % ── load + filter (identical to the real pipeline) ───────────────────────────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel/visual_aid','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,  'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-
-bl = data_parser_new(bouts, 'type','immobility','period','loom','window','le','nloom',2:24,'min_dur',trunc_point);
-bl = impose_contact_threshold(bl, 'threshold', contact_threshold, 'type','onlyfreeze');
-bl.dur_frames = bl.ending_time;
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bl, paths] = load_sm_freezes('folder', 'hazard_kernel/visual_aid', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', contact_threshold);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+bl.dur_frames = bl.durations;
 bl.bout_id    = (1:height(bl))';
 bl = bl(bl.dur_frames > trunc_point, :);
 fprintf('Bouts: %d (%.1f%% censored)\n', height(bl), 100*mean(bl.is_censored));
@@ -156,11 +150,9 @@ xlabel(axcv,'smoothness  \lambda'); ylabel(axcv,'held-out log-likelihood / obs')
 title(axcv, sprintf('grouped %d-fold CV   (selected \\lambda = %.3g)', cv_folds, lambda), ...
     'FontWeight','normal');
 if save_out
-    cvn = fullfile(fileparts(mfilename('fullpath')), sprintf('kernel_fit_cvcurve%s%s.png', ...
-        tern(~include_baseline,'_nobase',''), tern(~include_nuisance,'_nonuis','')));
-    exportgraphics(cvfh, cvn, 'Resolution', 200);
-    [~, cvb] = fileparts(cvn);  exporter(cvfh, paths, [cvb '.pdf']);
-    fprintf('Saved CV curve: %s\n', cvn);
+    name = sprintf('kernel_fit_cvcurve%s%s', tern(~include_baseline,'_nobase',''), tern(~include_nuisance,'_nonuis',''));
+    export_all(cvfh, paths, name)
+    fprintf('Saved %s to %s\n', name, paths.fig);
 end
 
 % (b) unpenalised: ML fit in the bump basis (the projection is the only regulariser)
@@ -261,13 +253,10 @@ ay   = axA.Position(2) + 0.55*axA.Position(4);
 set([axA axB axC],'Layer','top');
 axA.Toolbar.Visible='off'; axB.Toolbar.Visible='off'; axC.Toolbar.Visible='off';
 if save_out
-    outdir = fileparts(mfilename('fullpath'));
-    fn = fullfile(outdir, sprintf('kernel_fit_compare_%s%s%s%s.png', grid_anchor, ...
-        tern(mask_preonset,'_masked',''), tern(~include_baseline,'_nobase',''), tern(~include_nuisance,'_nonuis','')));
-    exportgraphics(fh, fn, 'Resolution', 240);
-    [~, base] = fileparts(fn);
-    exporter(fh, paths, [base '.pdf']);   % vector PDF -> paths.fig (repo convention)
-    fprintf('\nSaved: %s\n       %s\n', fn, fullfile(paths.fig, [base '.pdf']));
+    name = sprintf('kernel_fit_compare_%s%s%s%s', grid_anchor, ...
+        tern(mask_preonset,'_masked',''), tern(~include_baseline,'_nobase',''), tern(~include_nuisance,'_nonuis',''));
+    export_all(fh, paths, name)
+    fprintf('\nSaved %s to %s\n', name, paths.fig);
 end
 
 % ════════════════════════════════════════════════════════════════════════

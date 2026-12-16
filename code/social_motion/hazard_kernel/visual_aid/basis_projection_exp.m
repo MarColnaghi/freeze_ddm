@@ -36,17 +36,11 @@ dur_lo = 123; dur_hi = 156;
 save_out        = true;
 
 % ── load + filter (identical to the real pipeline) ───────────────────────────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel/visual_aid','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,  'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-
-bl = data_parser_new(bouts, 'type','immobility','period','loom','window','le','nloom',2:20,'min_dur',trunc_point);
-bl = impose_contact_threshold(bl, 'threshold', contact_threshold, 'type','onlyfreeze');
-bl.dur_frames = bl.ending_time;
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bl, paths] = load_sm_freezes('folder', 'hazard_kernel/visual_aid', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', contact_threshold);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+bl.dur_frames = bl.durations;
 bl = bl(bl.dur_frames > trunc_point, :);
 
 % ── global z-scoring of sm ───────────────────────────────────────────────────
@@ -223,13 +217,10 @@ cb.LineWidth = 2;
 set([axS axB axX],'Layer','top');   % draw axis box / ticks on top of the image + overlays
 axS.Toolbar.Visible='off'; axB.Toolbar.Visible='off'; axX.Toolbar.Visible='off';
 if save_out
-    outdir = fileparts(mfilename('fullpath'));
     masktag = ''; if mask_preonset, masktag = '_masked'; end
-    fn = fullfile(outdir, sprintf('basis_projection_exp_%s%s.png', grid_anchor, masktag));
-    exportgraphics(fh, fn, 'Resolution', 200);
-    [~, base] = fileparts(fn);
-    exporter(fh, paths, [base '.pdf']);   % vector PDF -> paths.fig (repo convention)
-    fprintf('\nSaved: %s\n       %s\n', fn, fullfile(paths.fig, [base '.pdf']));
+    name = sprintf('basis_projection_exp_%s%s', grid_anchor, masktag);
+    export_all(fh, paths, name)
+    fprintf('\nSaved %s to %s\n', name, paths.fig);
 end
 
 % ════════════════════════════════════════════════════════════════════════

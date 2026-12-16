@@ -50,23 +50,14 @@ grid_anchor = 'offset';% sampling-grid alignment: 'entry' = forward from onset (
 rng(120);
 
 % ── Load + filter (same pipeline as hazard_kernel_sm.m) ───────────────────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder', 'social_motion/hazard_kernel', 'bouts_id', id_code, 'imfirst', false);
-bouts        = importdata(fullfile(paths.dataset, 'bouts.mat'));
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+trunc_point = 30;         % frames, shortest freeze kept
+contact_threshold = 70;   % distance to the nearest fly that cuts a freeze, see impose_contact_threshold
+[bl, paths] = load_sm_freezes('folder', 'hazard_kernel', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', contact_threshold);
 motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
 
-thresholds = define_thresholds;
-bouts      = bouts_formatting(bouts, thresholds);
-
-trunc_point  = 30;
-bl = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', ...
-        'nloom', 2:20, 'min_dur', trunc_point);
-
-contact_threshold = 70;   % px
-bl = impose_contact_threshold(bl, 'threshold', contact_threshold, 'type', 'onlyfreeze');
-
-bl.dur_frames  = bl.ending_time;
+bl.dur_frames  = bl.durations;
 bl.bout_id     = (1:height(bl))';
 bl = bl(bl.dur_frames > trunc_point, :);
 entry_fr = trunc_point;   % delayed entry (left truncation)
@@ -282,7 +273,8 @@ apply_generic(gca)
 % ── Persist ───────────────────────────────────────────────────────────────
 if save_out
     stamp  = datestr(now, 'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = paths.dataset;
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
     try
         params = struct('kernel_past_s',kernel_past_s, 'kernel_future_s',kernel_future_s, ...
             'dt_frames',dt_frames, 'nb_kernel',nb_kernel, 'nb_acausal',nb_acausal, ...
@@ -295,7 +287,7 @@ if save_out
             'lambda_A','lambda_B','lambda_C', ...
             'devA','dfA','aicA','cv_devA','devB','dfB','aicB','cv_devB', ...
             'devC','dfC','aicC','cv_devC','bA','bB','bC','params', '-v7.3');
-        exportgraphics(fh, fullfile(outdir, ['hazard_kernel_sparse_' stamp '.png']), 'Resolution',200);
+        export_all(fh, paths, ['hazard_kernel_sparse_' stamp])
         fprintf('\nSaved results + figure to %s (stamp %s)\n', outdir, stamp);
     catch ME
         warning('save_out failed: %s', ME.message);

@@ -1,3 +1,13 @@
+% A leaner version of hazard_kernel_sm: the probability of ending the freeze in each
+% 0.1 s bin as a logistic function of time and of the social motion of the last bins,
+% with fitglm and no penalty. First with one weight per bin, then with a few raised
+% cosines, which is the kernel to read: single bins are too correlated.
+
+clearvars
+
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bouts_proc, paths] = load_sm_freezes('folder', 'hazard_kernel', 'dataset', dataset);
+
 % ---------- settings ----------
 fps = 60;                          % social-motion sampling rate
 dt  = 0.1;                         % analysis bin (s) -> averages 6 frames/bin
@@ -17,7 +27,7 @@ buf = cell(height(bouts_proc),1);
 for i = 1:height(bouts_proc)
     m  = ds(motion_ts{i}(:));                               % motion at dt resolution
     ni = min(numel(m), round(bouts_proc.durations_s(i)/dt));
-    ev = double(bouts_proc.censored_contacts(i) == 0);               % 1 = resumption, 0 = collision
+    ev = double(~bouts_proc.is_censored(i));                % 1 = resumption, 0 = cut by a contact or the end of the cycle
     last = ni - (1 - ev);                                   % censored: survives to ni-1
     if last < k0, continue; end                             % must reach the detectable floor
     k = (k0:last).';                                        % delayed entry: rows from 0.5 s on
@@ -39,10 +49,11 @@ LR = now_.Deviance - full.Deviance;
 fprintf('history LR: chi2 = %.1f, df = %d, p = %.2e\n', LR, K, 1 - chi2cdf(LR, K));
 
 % ---------- kernel ----------
-figure
+fh = figure('color', 'w');
 kernel = full.Coefficients.Estimate(startsWith(full.CoefficientNames,'m'));
 plot((0:K)*dt, kernel, '-o', 'LineWidth', 2)
 xlabel('lag into the past (s)'); ylabel('kernel weight (log-odds / unit motion)')
+export_all(fh, paths, 'hazard_model_lags')
 
 %%
 dt = 0.1; K = 15;                         % trim window to 1.5 s; the structure is all < 1 s
@@ -54,7 +65,7 @@ buf = cell(height(bouts_proc),1);
 for i = 1:height(bouts_proc)
     m  = ds(motion_ts{i}(:));
     ni = min(numel(m), round(bouts_proc.durations_s(i)/dt));
-    ev = double(bouts_proc.censored_contacts(i) == 0);
+    ev = double(~bouts_proc.is_censored(i));
     last = ni - (1 - ev); if last < 1, continue; end
     k = (1:last)'; L = zeros(last, K+1);
     for j = 0:K
@@ -72,8 +83,10 @@ bsel  = startsWith(full.CoefficientNames,'x');
 beta  = full.Coefficients.Estimate(bsel);
 Cov   = full.CoefficientCovariance(bsel,bsel);
 kernel = Bspl*beta;  se = sqrt(diag(Bspl*Cov*Bspl'));     % kernel + analytic CI
+fh = figure('color', 'w');
 errorbar((0:K)*dt, kernel, 1.96*se, 'LineWidth', 2)
 xlabel('lag into the past (s)'); ylabel('kernel weight (log-odds / unit motion)')
+export_all(fh, paths, 'hazard_model_cosines')
 
 %%
 

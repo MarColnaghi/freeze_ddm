@@ -68,25 +68,16 @@ mask_preonset   = false;  % true → zero out lags reaching before freeze onset 
 grid_anchor     = 'entry'; % 'entry' = forward from onset | 'offset' = backward from the freeze break
 rng(1);
 
-% ── Load + filter (same pipeline as check_fd_distributions.m) ────────────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder', 'social_motion/hazard_kernel', 'bouts_id', id_code, 'imfirst', false);
-bouts        = importdata(fullfile(paths.dataset, 'bouts.mat'));
+% ── Load + filter ────────────
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+trunc_point = 30;         % frames, shortest freeze kept
+contact_threshold = 70;   % distance to the nearest fly that cuts a freeze, see impose_contact_threshold
+[bl, paths] = load_sm_freezes('folder', 'hazard_kernel', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', contact_threshold);
 motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
 
-thresholds = define_thresholds;
-bouts      = bouts_formatting(bouts, thresholds);
-
-trunc_point  = 30;
-bl = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', ...
-        'nloom', 2:20, 'min_dur', trunc_point);
-
-contact_threshold = 70;   % px — from pc_as_function_of_distance empirical estimate
-bl = impose_contact_threshold(bl, 'threshold', contact_threshold, 'type', 'onlyfreeze');
-
-% ending_time = observed (possibly censored) freeze length, in frames
-bl.dur_frames  = bl.ending_time;
+% durations = observed (possibly censored) freeze length, in frames
+bl.dur_frames  = bl.durations;
 bl.bout_id     = (1:height(bl))';
 bl = bl(bl.dur_frames > trunc_point, :);
 
@@ -435,7 +426,7 @@ if use_penalty
     plot(lam_grid(ibest), cvll_lam(ibest), 'ko', 'MarkerSize', 10, 'LineWidth', 1.4)   % argmax
     plot(lambda, cvll_lam(i1se), 'rp', 'MarkerFaceColor','r', 'MarkerSize', 14)         % 1-SE (used)
     legend({'CV \pm SE','1 SE below best','argmax','1-SE (used)'}, 'Location','southwest', 'box','off')
-    title('Penalty selection: 1-SE rule (\star used)')
+    title('Penalty selection: 1-SE rule (star: used)')
 else
     text(0.5, 0.5, 'penalty disabled (unpenalised run)', 'Units','normalized', ...
         'HorizontalAlignment','center')
@@ -697,7 +688,8 @@ legend({'shuffled null','real'}, 'Location','northwest', 'box','off')
 % ── Persist results + figures (overnight runs) ───────────────────────────
 if save_out
     stamp  = datestr(now, 'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = paths.dataset;
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
     try
         params = struct('kernel_past_s',kernel_past_s, 'kernel_future_s',kernel_future_s, ...
             'dt_frames',dt_frames, 'nb_kernel',nb_kernel, 'nb_acausal',nb_acausal, ...
@@ -714,13 +706,13 @@ if save_out
             'acf_sm','eta_ev','eta_exc','rho_acf','rho_eta', ...
             'beta0','beta_base','beta_ctrl','se_ctrl','ctrl_lab','base_logit', ...
             'abl_ker','abl_name','center_per_bout','beta_bmean','se_bmean', '-v7.3');
-        exportgraphics(fh_kernel, fullfile(outdir, ['hazard_kernel_'  stamp '.png']), 'Resolution',200);
-        exportgraphics(fh_ctrl,   fullfile(outdir, ['hazard_control_' stamp '.png']), 'Resolution',200);
-        exportgraphics(fh_leak,   fullfile(outdir, ['hazard_leakfit_' stamp '.png']), 'Resolution',200);
-        exportgraphics(fh_diag,   fullfile(outdir, ['hazard_diag_'    stamp '.png']), 'Resolution',200);
-        exportgraphics(fh_acf,    fullfile(outdir, ['hazard_acf_'     stamp '.png']), 'Resolution',200);
-        exportgraphics(fh_base,   fullfile(outdir, ['hazard_baseline_' stamp '.png']), 'Resolution',200);
-        exportgraphics(fh_abl,    fullfile(outdir, ['hazard_ablation_' stamp '.png']), 'Resolution',200);
+        export_all(fh_kernel, paths, ['hazard_kernel_'  stamp])
+        export_all(fh_ctrl,   paths, ['hazard_control_' stamp])
+        export_all(fh_leak,   paths, ['hazard_leakfit_' stamp])
+        export_all(fh_diag,   paths, ['hazard_diag_'    stamp])
+        export_all(fh_acf,    paths, ['hazard_acf_'     stamp])
+        export_all(fh_base,   paths, ['hazard_baseline_' stamp])
+        export_all(fh_abl,    paths, ['hazard_ablation_' stamp])
         fprintf('\nSaved results + figures to %s (stamp %s)\n', outdir, stamp);
     catch ME
         warning('save_out failed: %s', ME.message);

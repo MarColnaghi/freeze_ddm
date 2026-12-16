@@ -18,7 +18,6 @@ clearvars; clc; close all;
 % scripts that reuse this engine and the SAME design/CV folds.
 % ════════════════════════════════════════════════════════════════════════
 
-addpath('/Users/marcocolnaghi/PhD/freeze_ddm/code/social_motion/hazard_kernel');   % path_generator, data parsing
 here = fileparts(mfilename('fullpath')); addpath(here);                          % glm engine
 
 % ── Settings ──────────────────────────────────────────────────────────────
@@ -38,18 +37,11 @@ dopts = struct('fps',60,'dt_frames',dt_frames,'nb_baseline',nb_baseline, ...
 fps = dopts.fps;
 
 % ── Load + filter (same pipeline as hazard_kernel_sm.m) ───────────────────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds   = define_thresholds;
-bouts        = bouts_formatting(bouts, thresholds);
-
-bl = data_parser_new(bouts,'type','immobility','period','loom','window','le', ...
-        'nloom',2:20,'min_dur',trunc_point);
-bl = impose_contact_threshold(bl, 'threshold', contact_threshold, 'type', 'onlyfreeze');
-bl.dur_frames = bl.ending_time;
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bl, paths] = load_sm_freezes('folder', 'hazard_kernel/glm_memory', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', contact_threshold);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+bl.dur_frames = bl.durations;
 bl.bout_id    = (1:height(bl))';
 bl = bl(bl.dur_frames > trunc_point, :);
 
@@ -169,9 +161,10 @@ if save_out
         'trunc_point',trunc_point,'contact_threshold',contact_threshold, ...
         'slope_win_s',slope_win_s,'T_grid',T_grid,'tau_grid',tau_grid);
     try
-        save(fullfile(paths.dataset, ['glm_memory_timescale_' stamp '.mat']), ...
+        if ~isfolder(paths.results), mkdir(paths.results); end
+        save(fullfile(paths.results, ['glm_memory_timescale_' stamp '.mat']), ...
             'R','params','T_grid','tau_grid','-v7.3');
-        exportgraphics(fh, fullfile(paths.dataset, ['glm_memory_timescale_' stamp '.png']), 'Resolution',200);
+        export_all(fh, paths, ['glm_memory_timescale_' stamp])
         fprintf('\nSaved Steps 1–5 (stamp %s)\n', stamp);
     catch ME
         warning('save failed: %s', ME.message);

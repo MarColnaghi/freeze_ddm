@@ -31,16 +31,11 @@ save_out        = true;
 rng(10);
 
 % ── Load + filter (same pipeline as hazard_kernel_sparse.m) ───────────────
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4;
-id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths        = path_generator('folder','social_motion/hazard_kernel','bouts_id',id_code,'imfirst',false);
-bouts        = importdata(fullfile(paths.dataset,  'bouts.mat'));
-motion_cache = importdata(fullfile(paths.cache_path,'motion_cache.mat'));
-thresholds = define_thresholds;
-bouts = bouts_formatting(bouts, thresholds);
-bl = data_parser_new(bouts, 'type','immobility','period','loom','window','le','nloom',2:20,'min_dur',trunc_point);
-bl = impose_contact_threshold(bl, 'threshold', contact_threshold, 'type','onlyfreeze');
-bl.dur_frames = bl.ending_time;
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bl, paths] = load_sm_freezes('folder', 'hazard_kernel', 'dataset', dataset, ...
+    'min_dur', trunc_point, 'contact_threshold', contact_threshold);
+motion_cache = importdata(fullfile(paths.cache_path, 'motion_cache.mat'));
+bl.dur_frames = bl.durations;
 bl.bout_id    = (1:height(bl))';
 bl = bl(bl.dur_frames > trunc_point, :);
 fprintf('Bouts: %d total, %d censored (%.1f%%)\n', height(bl), sum(bl.is_censored), 100*mean(bl.is_censored));
@@ -164,13 +159,14 @@ apply_generic(gca)
 % ── Persist ───────────────────────────────────────────────────────────────
 if save_out
     stamp  = datestr(now,'yyyymmdd_HHMMSS'); %#ok<TNOW1,DATST>
-    outdir = paths.dataset;
+    outdir = paths.results;          % the figures go to paths.fig
+    if ~isfolder(outdir), mkdir(outdir); end
     try
         save(fullfile(outdir, ['kernel_rc_reg_' stamp '.mat']), ...
             'kernel_unpen','kernel_unpen_se','kernel_pen','kernel_pen_se','t_rel','lag_fr', ...
             'lambda','lam_grid','devU','dfU','aicU','cv_devU','devP','dfP','aicP','cv_devP', ...
             'devN','dfN','aicN','cv_devN','nb_kernel','nb_acausal','bump_width', '-v7.3');
-        exportgraphics(fh, fullfile(outdir, ['kernel_rc_reg_' stamp '.png']), 'Resolution',200);
+        export_all(fh, paths, ['kernel_rc_reg_' stamp])
         fprintf('\nSaved to %s (stamp %s)\n', outdir, stamp);
     catch ME
         warning('save_out failed: %s', ME.message);

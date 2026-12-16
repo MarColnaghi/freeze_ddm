@@ -29,24 +29,8 @@ clearvars
 % into their own panel so the truncation stays visible rather than being
 % averaged in silently.
 
-% Load the table first. We will take advantage of an already existing
-% dataset.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion/proximity', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-
-% Here you can change the window of loom-evoked
-thresholds = define_thresholds;
-%thresholds = define_thresholds;
-
-bouts = bouts_formatting(bouts, thresholds);
-
-% Process the data: set thresholds for sm, fs and ln. Set minimum duration.
-bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 30);
-
-% Adds is_censored / censored_contacts / censored_loom / ending_time. Slow: it
-% loads the mindist cache and walks every bout, so call it once
-bouts_proc = impose_contact_threshold(bouts_proc);
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bouts_proc, paths] = load_sm_freezes('folder', 'event_locked', 'dataset', dataset);
 
 inizio = 0;
 fine = 630;
@@ -57,13 +41,6 @@ window_cut = bouts_proc.censored_loom;
 
 fprintf('%d bouts: %d uncensored, %d collision-censored, %d window-censored\n', ...
     height(bouts_proc), sum(uncensored), sum(collision), sum(window_cut));
-
-% Retargeting ends to onsets + ending_time truncates each bout at the point it
-% stopped being observed cleanly: the contact frame for a collision, the window
-% edge for a window-censored bout. ending_time equals durations for uncensored
-% bouts, so this leaves those untouched
-bouts_trunc = bouts_proc;
-bouts_trunc.ends = bouts_proc.onsets + bouts_proc.ending_time;
 
 panel_mask = {uncensored, collision, window_cut};
 panel_name = {'Uncensored', 'Collision-censored', 'Window-censored'};
@@ -87,10 +64,10 @@ for p = 1:numel(panel_mask)
         continue
     end
 
-    b = bouts_trunc(sel, :);
+    b = bouts_proc(sel, :);
 
-    % Truncated at ending_time by the retargeting above, so this trace never
-    % runs past the point the bout was still cleanly observed
+    % ends is the end of the freeze as observed (contact, window edge), so this trace
+    % never runs past the point the bout was still cleanly observed
     sm_freeze = extract_sm_from_bouts(b, 'type', 'onlyfreeze', 'output_type', 'mat', 'align', 'onset');
     sm_freeze = sm_freeze(:, 1:min(end, fine));
 
@@ -114,3 +91,5 @@ for p = 1:numel(panel_mask)
 end
 
 linkaxes(ax, 'xy')
+
+export_all(fh, paths, 'sm_aligned_to_freeze_onset')

@@ -8,14 +8,9 @@
 clearvars
 
 %% Data (same selection as example_traces.m)
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion/visual_aid', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-bouts = bouts_formatting(bouts, define_thresholds);
-
-bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 30);
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bouts_proc, paths] = load_sm_freezes('folder', 'visual_aid', 'dataset', dataset);
 bouts_proc = sortrows(bouts_proc, 'sm');
-[bouts_proc, ~] = impose_contact_threshold(bouts_proc, 'threshold', 70);
 bouts_proc = bouts_proc(~bouts_proc.is_censored, :);
 
 inizio = 0;
@@ -64,8 +59,7 @@ panels = {
 
 for p = 1:size(panels, 1)
     fh = sm_raster(t, panels{p, 2}, clims);
-    exporter(fh, paths, [panels{p, 1} '.png'])
-    exporter(fh, paths, [panels{p, 1} '.svg'])
+    export_all(fh, paths, panels{p, 1}, {'png', 'svg'})
 end
 
 %% Local functions

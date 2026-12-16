@@ -126,7 +126,7 @@ fprintf('   C unbounded      vs lag               : % .5f   <-- flat\n',        
 % ════════════════════════════════════════════════════════════════════════
 % FIGURE — 3 panels
 % ════════════════════════════════════════════════════════════════════════
-figure('Color','w','Position',[60 80 1500 420]);
+fh = figure('Color','w','Position',[60 80 1500 420]);
 
 % (A) onset-aligned, bounded -> primacy
 subplot(1,3,1); hold on
@@ -159,6 +159,8 @@ title({'\bfC  —  UNBOUNDED, fixed horizon','\rm\theta=\infty, \lambda=0  \Righ
 xlim([1 L]); box off; grid on
 
 sgtitle('Same perfect integrator (\lambda=0): the BOUND bends the kernel at BOTH ends — only removing it gives FLAT');
+
+export_all(fh, sm_paths('hazard_kernel/recovery', ''), 'bound_bends_kernel')
 
 % ════════════════════════════════════════════════════════════════════════
 % Local function: ridge-penalised logistic regression via IRLS

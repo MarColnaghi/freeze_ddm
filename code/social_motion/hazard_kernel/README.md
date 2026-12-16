@@ -5,6 +5,13 @@ experiences drive *when* it un-freezes, and over what *memory timescale*?**
 Three methods attack it on real data, plus a synthetic parameter-recovery layer
 that validates the kernel method.
 
+## Data and outputs
+Every script that needs data starts from `load_sm_freezes` (../helpers): the loom-evoked
+freezes of `loom_evoked_freezes`, cut at the first contact, for `dataset = 'CS'` or
+`'LC11'`. Fits are saved to `model_results/social_motion/hazard_kernel/<dataset>` and
+figures to `figures/social_motion/hazard_kernel/<dataset>`, with the subfolder
+(`recovery`, `glm_memory`, `visual_aid`) before the dataset.
+
 ## Shared core
 - **`run_hazard_kernel.m`** — discrete-time hazard kernel of freeze termination
   vs social motion. The analysis core (extracted from `hazard_kernel_sm.m`) so the
@@ -37,7 +44,7 @@ hazard_kernel/
 ├── hazard_kernel_sm.m         real-data kernel driver
 ├── hazard_model.m             leaner hazard variant
 ├── glm_memory/                model-comparison memory-timescale pipeline
-└── recovery/                  synthetic parameter-recovery (+ results/)
+└── recovery/                  synthetic parameter-recovery
 ```
 
 ## Relation to reverse-correlation kernels (Okazawa et al. 2018)

@@ -69,7 +69,7 @@ for idx_sm = 1:3
 
             ax(i) = gca;
 
-            [freezes_quant, ~] = quantilizer(freezes, 'idx_quanti', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+            [freezes_quant, ~] = quantilizer(freezes, 'mode', 'local', 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
 
             RTs{1,1} = freezes_quant.durations_s;
             RTs{2,1} = freezes_quant.durations_s;

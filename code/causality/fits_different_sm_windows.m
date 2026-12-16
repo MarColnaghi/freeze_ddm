@@ -37,7 +37,7 @@ for idx_run = 1:length(windows.list)
                 i = i + 1;
                 axes(ax(i));
 
-                [freezes_quant, mask] = quantilizer(freezes, 'idx_quanti', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+                [freezes_quant, mask] = quantilizer(freezes, 'mode', 'local', 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
 
                 [~, f, fd] =  nll_fly_ddm_newer(est_params, freezes_quant, results.points, strcat('model_', results.fitted_model), 'iid', 'p', []);
 
@@ -65,7 +65,7 @@ for idx_sm = 1:3
             i = i + 1;
             axes(ax(i));
 
-            [freezes_quant, mask] = quantilizer(freezes, 'idx_quanti', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
+            [freezes_quant, mask] = quantilizer(freezes, 'mode', 'local', 'indexed_quantile', struct('sm', idx_sm, 'ls', idx_ls, 'fs', idx_fs));
 
             [~, f, fd] =  nll_fly_ddm_newer(est_params, freezes_quant, model_acausal.points, strcat('model_', model_acausal.fitted_model), 'iid', 'p', []);
 

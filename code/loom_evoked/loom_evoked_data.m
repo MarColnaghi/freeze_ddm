@@ -14,7 +14,7 @@ function [bouts, thresholds, paths] = loom_evoked_data(varargin)
 % leave this on the default.
 
 opt = inputParser;
-addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF', 'DGRP'})));
+addParameter(opt, 'dataset', 'CS', @(x) any(strcmp(x, {'CS', 'LC11', 'MF', 'DGRP', 'CS_single'})));
 parse(opt, varargin{:});
 
 id_code = 'imm3_mob3_pc4';

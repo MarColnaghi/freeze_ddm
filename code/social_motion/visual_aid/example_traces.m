@@ -1,21 +1,12 @@
+% Example freezes for the figures: the social motion of 70 freezes, stacked from low
+% to high, aligned to the onset and to the break, and the same as a raster with the
+% average of each freeze. Circshift control rasters: see sm_circshift_example.
+
 clearvars
 
-% Load the table first. We will take advantage of an already existing
-% dataset.
-threshold_imm = 3; threshold_mob = 3; threshold_pc = 4; id_code = sprintf('imm%d_mob%d_pc%d', threshold_imm, threshold_mob, threshold_pc);
-paths = path_generator('folder', 'social_motion/visual_aid', 'bouts_id', id_code, 'imfirst', false);
-bouts = importdata(fullfile(paths.dataset, 'bouts.mat'));
-
-% Here you can change the window of loom-evoked
-thresholds = define_thresholds;
-
-bouts = bouts_formatting(bouts, thresholds);
- 
-% Process the data: set thresholds for sm, fs and ln. Set minimum duration.
-bouts_proc = data_parser_new(bouts, 'type', 'immobility', 'period', 'loom', 'window', 'le', 'nloom', 2:20, 'min_dur', 30);
+dataset = 'CS';      % 'CS' or 'LC11', see load_sm_freezes
+[bouts_proc, paths] = load_sm_freezes('folder', 'visual_aid', 'dataset', dataset);
 bouts_proc = sortrows(bouts_proc, 'sm');
-threshold = 70;
-[bouts_proc, ~] = impose_contact_threshold(bouts_proc, 'threshold', threshold);
 
 % If set, keep only the freezes that ended on their own within the window: no
 % contact, not cut at the cap, not running into the end of the recording.
@@ -63,9 +54,7 @@ apply_generic(gca, 'font_size', 24, 'tick_length', 0.015, 'line_width', 2, 'no_y
 xticklabels({'Onset', '2', '4', '6', '8', '10'});
 xtickangle(0);
 xlabel('Time (s)')
-exporter(fh, paths, 'traces_examples.pdf')
-exporter(fh, paths, 'traces_examples.png')
-exporter(fh, paths, 'traces_examples.svg')
+export_all(fh, paths, 'traces_examples')
 
 %% Offset-aligned
 fh = figure('color','w','Position', [100, 100, 450, 570]);
@@ -89,9 +78,7 @@ xticklabels({'-10', '-8', '-6', '-4', '-2', 'Break'});
 xtickangle(0);
 xlabel('Time (s)')
 xlim([-400 0])
-exporter(fh, paths, 'traces_examples_offset.pdf')
-exporter(fh, paths, 'traces_examples_offset.png')
-exporter(fh, paths, 'traces_examples_offset.svg')
+export_all(fh, paths, 'traces_examples_offset')
 
 
 %%
@@ -120,10 +107,7 @@ apply_generic(gca, 'font_size', 24, 'tick_length', 0.015, 'line_width', 2, 'no_y
 xticks(0)
 xticklabels('Avg')
 xtickangle(0);
-exporter(fh, paths, 'avg_examples.pdf')
-exporter(fh, paths, 'avg_examples.png')
-exporter(fh, paths, 'avg_examples.svg')
+export_all(fh, paths, 'avg_examples')
 
 view(90,90)
 
-% Circshift control rasters: see sm_circshift_example.m

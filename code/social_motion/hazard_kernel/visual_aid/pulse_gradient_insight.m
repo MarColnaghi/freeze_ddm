@@ -104,9 +104,7 @@ title(ax3,'net push = sum of (residual x history) over intervals  -  peaks at th
 
 set([ax1 ax2 ax3],'Layer','top');
 ax1.Toolbar.Visible='off'; ax2.Toolbar.Visible='off'; ax3.Toolbar.Visible='off';
-outdir = fileparts(mfilename('fullpath'));
-exportgraphics(fh, fullfile(outdir,'pulse_gradient_insight.png'), 'Resolution',200);   % PNG preview
-paths = path_generator('folder','social_motion/hazard_kernel/visual_aid','imfirst',false);
-exporter(fh, paths, 'pulse_gradient_insight.pdf');   % vector PDF -> paths.fig (repo convention)
+paths = sm_paths('hazard_kernel/visual_aid', '');   % uses no data
+export_all(fh, paths, 'pulse_gradient_insight')
 fprintf('peak of net push at t_rel = %.2f s\n', t_rel(ip));
-fprintf('saved: %s\n       %s\n', fullfile(outdir,'pulse_gradient_insight.png'), fullfile(paths.fig,'pulse_gradient_insight.pdf'));
+fprintf('Saved pulse_gradient_insight to %s\n', paths.fig);

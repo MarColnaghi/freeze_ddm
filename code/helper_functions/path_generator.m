@@ -54,7 +54,7 @@ function [path] = path_generator(varargin)
     % and its caches: the immX_mobX_pcX ids and the fly numbers of the caches overlap
     dataset_base = fullfile(dat_base, opt.Results.dataset);
 
-    path.exp_data = fullfile('/Users', 'marcocolnaghi', 'experimental_data', '004--social_ddm', 'dataset_1');
+    path.exp_data = fullfile('/Users', 'marcocolnaghi', 'experimental_data', '004--social_ddm', 'dataset_resolved');
     path.dataset = fullfile(dataset_base, sub_folder, opt.Results.bouts_id);
     path.cache_path = fullfile(dataset_base, 'caches');
 end
